@@ -25,7 +25,10 @@ log_error() {
 }
 
 cluster_exists() {
-    kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"
+    # shellcheck source=../scripts/lib/container-runtime.sh
+    source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/lib/container-runtime.sh"
+    detect_container_runtime || true
+    kind_cluster_exists "${CLUSTER_NAME}"
 }
 
 delete_cluster() {
@@ -49,6 +52,25 @@ cleanup_context() {
     fi
 }
 
+cleanup_kind_network() {
+    # Kind sometimes leaves an empty 'kind' network after the last cluster is deleted.
+    local runtime=""
+    if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
+        runtime=podman
+    elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+        runtime=docker
+    else
+        return 0
+    fi
+
+    if "${runtime}" network inspect kind >/dev/null 2>&1; then
+        if [[ -z "$("${runtime}" network inspect kind --format '{{range .Containers}}{{.Name}}{{end}}' 2>/dev/null)" ]]; then
+            log_info "Removing unused '${runtime}' network 'kind'..."
+            "${runtime}" network rm kind >/dev/null || true
+        fi
+    fi
+}
+
 main() {
     echo "========================================"
     echo "  Kind Cluster Cleanup"
@@ -66,6 +88,7 @@ main() {
 
     delete_cluster
     cleanup_context
+    cleanup_kind_network
 
     echo ""
     log_info "Cleanup complete!"

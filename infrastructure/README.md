@@ -9,7 +9,7 @@ Platform-level components that provide the foundation for application workloads.
 | Istio | `istio/` | Service mesh for traffic management and observability |
 | ArgoCD | `argocd/` | GitOps continuous delivery |
 | MetalLB | `metallb/` | Load balancer for `LoadBalancer` service types |
-| Observability | `observability/` | Prometheus, Grafana, Kiali, Jaeger, Loki, Promtail |
+| Observability | `observability/` | Prometheus, Grafana, Kiali, Jaeger, Loki, Alloy |
 
 ## Installation Order
 
@@ -54,9 +54,9 @@ Complete monitoring stack deployed via ArgoCD (~3.5Gi memory):
 | Prometheus | Metrics collection (1-day retention) |
 | Grafana | Dashboards with Istio + Loki datasources |
 | Kiali | Service mesh topology visualization |
-| Jaeger | Distributed tracing (24-hour retention) |
+| Jaeger | Distributed tracing (emptyDir, pod lifetime) |
 | Loki | Log aggregation (24-hour retention) |
-| Promtail | Log collector (DaemonSet on each node) |
+| Alloy | Log collector (DaemonSet on each node) |
 
 Access all UIs with: `./scripts/observability-ui.sh`
 

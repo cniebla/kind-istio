@@ -11,11 +11,11 @@ Resource-constrained observability addons for the Istio learning environment.
 | Kiali | Service mesh console | 512Mi | N/A |
 | Jaeger | Distributed tracing | 512Mi | 24 hours |
 | Loki | Log aggregation | 1Gi | 24 hours |
-| Promtail | Log collector (DaemonSet) | 128Mi per node | N/A |
+| Alloy | Log collector (DaemonSet) | 128Mi per node | N/A |
 
 ## Resource Summary
 
-Total memory limits: ~3.5Gi (+ 128Mi per node for Promtail)
+Total memory limits: ~3.5Gi (+ 128Mi per node for Alloy)
 
 ## Quick Start
 
@@ -96,7 +96,7 @@ rate({namespace="bookinfo"}[1m])
 
 ```
 ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│  Promtail   │────▶│    Loki     │◀────│   Grafana   │
+│    Alloy    │────▶│    Loki     │◀────│   Grafana   │
 │ (DaemonSet) │     │  (storage)  │     │   (query)   │
 └─────────────┘     └─────────────┘     └─────────────┘
        │                                       │
@@ -106,15 +106,14 @@ rate({namespace="bookinfo"}[1m])
 
 ## Modifications from Upstream
 
-These manifests are based on `istio-1.28.2/samples/addons/` with:
+These manifests are based on `istio-1.30.3/samples/addons/` with:
 
 1. **Resource limits added** - Prevents unbounded memory consumption
-2. **Reduced retention** - 1 day for Prometheus, 24h for Jaeger/Loki
-3. **Reduced trace storage** - Jaeger max traces reduced from 50k to 10k
-4. **Reduced Loki storage** - PVC reduced from 10Gi to 2Gi
-5. **Removed pod anti-affinity** - For single-node Kind cluster compatibility
-6. **Removed Loki sidecar** - Rules sidecar not needed for basic logging
-7. **Added Promtail** - Log collector to ship logs to Loki
+2. **Reduced retention** - 1 day for Prometheus, 24h for Loki; Jaeger uses emptyDir
+3. **Reduced Loki storage** - PVC reduced from 10Gi to 2Gi
+4. **Removed pod anti-affinity** - For single-node Kind cluster compatibility
+5. **Removed Loki sidecar** - Rules sidecar not needed for basic logging
+6. **Grafana Alloy instead of Promtail** - Promtail reached EOL in March 2026; Alloy is the official OSS successor and keeps the same Loki labels (`namespace`, `pod`, `container`, `job`)
 
 ## Customization
 
@@ -124,7 +123,7 @@ Edit manifest files and push to git. ArgoCD will automatically sync changes.
 
 - **Prometheus**: Edit `--storage.tsdb.retention.time` in `prometheus.yaml`
 - **Loki**: Edit `retention_period` in `loki.yaml` ConfigMap
-- **Jaeger**: Edit `BADGER_SPAN_STORE_TTL` in `jaeger.yaml`
+- **Jaeger**: Traces live in an `emptyDir` (pod lifetime). Recreate the Jaeger pod to clear them.
 
 ### Adjusting Resources
 

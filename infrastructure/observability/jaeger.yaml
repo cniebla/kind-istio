@@ -1,3 +1,5 @@
+# Jaeger 2 all-in-one from Istio 1.30.3 samples, with Kind resource limits.
+# emptyDir storage is ephemeral (pod lifetime); sampling is 100% for the lab.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,51 +18,27 @@ spec:
         sidecar.istio.io/inject: "false"
       annotations:
         prometheus.io/scrape: "true"
-        prometheus.io/port: "14269"
+        prometheus.io/port: "8888"
     spec:
       containers:
         - name: jaeger
-          image: "docker.io/jaegertracing/all-in-one:1.70.0"
-          env:
-            - name: BADGER_EPHEMERAL
-              value: "false"
-            - name: SPAN_STORAGE_TYPE
-              value: "badger"
-            - name: BADGER_DIRECTORY_VALUE
-              value: "/badger/data"
-            - name: BADGER_DIRECTORY_KEY
-              value: "/badger/key"
-            - name: COLLECTOR_ZIPKIN_HOST_PORT
-              value: ":9411"
-            - name: MEMORY_MAX_TRACES
-              value: "10000"
-            - name: QUERY_BASE_PATH
-              value: /jaeger
-            # Reduce TTL to 24 hours for learning environment
-            - name: BADGER_SPAN_STORE_TTL
-              value: "24h"
-            # Enable Monitor (SPM) tab with Prometheus backend
-            - name: METRICS_STORAGE_TYPE
-              value: "prometheus"
-            - name: PROMETHEUS_SERVER_URL
-              value: "http://prometheus.istio-system.svc.cluster.local:9090"
-            - name: PROMETHEUS_QUERY_SUPPORT_SPANMETRICS_CONNECTOR
-              value: "true"
-            - name: PROMETHEUS_QUERY_NORMALIZE_CALLS
-              value: "true"
-            - name: PROMETHEUS_QUERY_NORMALIZE_DURATION
-              value: "true"
+          image: "docker.io/jaegertracing/jaeger:2.14.0"
+          args:
+            - "--config"
+            - "/jaeger-configuration/config.yaml"
           livenessProbe:
             httpGet:
-              path: /
-              port: 14269
+              path: /status
+              port: 13133
           readinessProbe:
             httpGet:
-              path: /
-              port: 14269
+              path: /status
+              port: 13133
           volumeMounts:
             - name: data
               mountPath: /badger
+            - name: jaeger-configuration
+              mountPath: "/jaeger-configuration"
           resources:
             requests:
               cpu: 10m
@@ -71,6 +49,9 @@ spec:
       volumes:
         - name: data
           emptyDir: {}
+        - name: jaeger-configuration
+          configMap:
+            name: jaeger
 ---
 apiVersion: v1
 kind: Service
@@ -86,7 +67,6 @@ spec:
       port: 80
       protocol: TCP
       targetPort: 16686
-    # Note: Change port name if you add '--query.grpc.tls.enabled=true'
     - name: grpc-query
       port: 16685
       protocol: TCP
@@ -94,7 +74,103 @@ spec:
   selector:
     app: jaeger
 ---
-# Jaeger implements the Zipkin API. To support swapping out the tracing backend, we use a Service named Zipkin.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jaeger
+  namespace: istio-system
+  labels:
+    app: jaeger
+data:
+  config.yaml: |
+    service:
+      extensions: [jaeger_storage, jaeger_query, remote_sampling, healthcheckv2, expvar, zpages]
+      pipelines:
+        traces:
+          receivers: [otlp, jaeger, zipkin]
+          processors: [batch]
+          exporters: [jaeger_storage_exporter]
+      telemetry:
+        resource:
+          service.name: jaeger
+        metrics:
+          level: detailed
+          readers:
+            - pull:
+                exporter:
+                  prometheus:
+                    host: "0.0.0.0"
+                    port: 8888
+        logs:
+          level: info
+
+    extensions:
+      jaeger_query:
+        base_path: /jaeger
+        storage:
+          traces: badger_storage
+
+      jaeger_storage:
+        backends:
+          badger_storage:
+            badger:
+              ephemeral: false
+              directories:
+                keys: "/badger/key"
+                values: "/badger/data/"
+
+      remote_sampling:
+        file:
+          path:
+          default_sampling_probability: 1
+          reload_interval: 1s
+        http:
+          endpoint: "0.0.0.0:5778"
+        grpc:
+          endpoint: "0.0.0.0:5779"
+
+      healthcheckv2:
+        use_v2: true
+        http:
+          endpoint: "0.0.0.0:13133"
+        grpc:
+
+      expvar:
+        endpoint: "0.0.0.0:27777"
+
+      zpages:
+        endpoint: "0.0.0.0:27778"
+
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: "0.0.0.0:4317"
+          http:
+            endpoint: "0.0.0.0:4318"
+
+      jaeger:
+        protocols:
+          grpc:
+            endpoint: "0.0.0.0:14250"
+          thrift_http:
+            endpoint: "0.0.0.0:14268"
+          thrift_binary:
+            endpoint: "0.0.0.0:6832"
+          thrift_compact:
+            endpoint: "0.0.0.0:6831"
+
+      zipkin:
+        endpoint: "0.0.0.0:9411"
+
+    processors:
+      batch:
+
+    exporters:
+      jaeger_storage_exporter:
+        trace_storage: badger_storage
+---
+# Jaeger implements the Zipkin API. Named Zipkin so the tracing backend can be swapped.
 apiVersion: v1
 kind: Service
 metadata:

@@ -6,18 +6,20 @@ A local Kubernetes learning environment using Kind, with Istio service mesh and 
 
 | Component | Version |
 |-----------|---------|
-| Kubernetes | v1.34.3 |
-| Kind | v0.31.0 |
-| Istio | 1.28.2 |
-| ArgoCD | v3.2.3 |
-| MetalLB | 0.14.9 |
+| Kubernetes | v1.36.1 |
+| Kind | v0.32.0 |
+| Istio | 1.30.3 |
+| Argo CD | v3.5.0 |
+| MetalLB | 0.16.1 |
+
+Observability addons follow the Istio 1.30.3 samples (resource-capped for Kind), except log collection, which uses Grafana Alloy because Promtail reached end of life in March 2026.
 
 ## Prerequisites
 
-- Docker installed and running
-- [Kind](https://kind.sigs.k8s.io/) v0.31.0+
-- [kubectl](https://kubernetes.io/docs/tasks/tools/) v1.34+
-- [istioctl](https://istio.io/latest/docs/setup/getting-started/#download) v1.28.2
+- [Podman](https://podman.io/) 6+ with a running machine (`podman machine start`), or Docker Desktop. Compose is not required.
+- [Kind](https://kind.sigs.k8s.io/) v0.32.0+
+- [kubectl](https://kubernetes.io/docs/tasks/tools/) v1.36+
+- [istioctl](https://istio.io/latest/docs/setup/getting-started/#download) v1.30.3
 
 ## Quick Start
 
@@ -50,12 +52,14 @@ kubectl get svc istio-ingressgateway -n istio-system
 
 ```
 kind-istio/
+├── AGENTS.md         # Grok project rules (shared with colleagues)
+├── .grok/            # Grok permissions, rules, and lab skills
 ├── cluster/          # Kind cluster configuration and lifecycle scripts
 ├── infrastructure/   # Platform components
 │   ├── istio/        # Istio installation and gateway config
-│   ├── argocd/       # ArgoCD installation and app definitions
+│   ├── argocd/       # Argo CD installation and app definitions
 │   ├── metallb/      # MetalLB IP pool configuration
-│   └── observability/# Prometheus, Grafana, Kiali, Jaeger, Loki
+│   └── observability/# Prometheus, Grafana, Kiali, Jaeger, Loki, Alloy
 ├── apps/             # Application workloads
 │   └── bookinfo/     # Istio Bookinfo demo application
 └── scripts/          # Helper scripts

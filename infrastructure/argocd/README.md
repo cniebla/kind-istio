@@ -1,6 +1,6 @@
 # ArgoCD GitOps Controller
 
-ArgoCD v3.2.3 installation and configuration for GitOps-based deployments.
+Argo CD v3.5.0 installation and configuration for GitOps-based deployments.
 
 ## Files
 
@@ -12,7 +12,7 @@ ArgoCD v3.2.3 installation and configuration for GitOps-based deployments.
 | `apps/metallb-app.yaml` | MetalLB installation (Helm, sync wave 0) |
 | `apps/metallb-config-app.yaml` | MetalLB IP pool configuration (sync wave 1) |
 | `apps/bookinfo-app.yaml` | Bookinfo application definition |
-| `apps/observability-app.yaml` | Observability stack (Prometheus, Grafana, Kiali, Jaeger) |
+| `optional/observability-app.yaml` | Observability stack (not auto-synced; for 32GB hosts) |
 
 ## Quick Start
 
@@ -33,7 +33,7 @@ ArgoCD v3.2.3 installation and configuration for GitOps-based deployments.
 The `init-argocd.sh` script:
 
 1. Creates the `argocd` namespace
-2. Installs ArgoCD v3.2.3 from official manifest
+2. Installs Argo CD v3.5.0 from official manifest
 3. Waits for all pods to be ready
 4. Configures repository credentials (SSH or token)
 5. Applies the root Application
@@ -45,7 +45,7 @@ The `init-argocd.sh` script:
 kubectl apply -f infrastructure/argocd/namespace.yaml
 
 # Install ArgoCD
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.3/manifests/install.yaml
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
 
 # Wait for pods
 kubectl wait --for=condition=Ready pods --all -n argocd --timeout=300s
@@ -176,7 +176,7 @@ kubectl -n argocd get secret argocd-initial-admin-secret \
 
 ```bash
 # Install CLI (if not already installed)
-curl -sSL -o argocd https://github.com/argoproj/argo-cd/releases/download/v3.2.3/argocd-linux-amd64
+curl -sSL -o argocd https://github.com/argoproj/argo-cd/releases/download/v3.5.0/argocd-linux-amd64
 chmod +x argocd && sudo mv argocd /usr/local/bin/
 
 # Login (with port-forward running)
@@ -272,7 +272,7 @@ kubectl logs -n argocd <pod-name>
 kubectl delete applications --all -n argocd
 
 # Delete ArgoCD
-kubectl delete -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.3/manifests/install.yaml
+kubectl delete -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
 
 # Delete namespace
 kubectl delete namespace argocd

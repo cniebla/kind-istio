@@ -6,7 +6,10 @@ set -euo pipefail
 
 readonly CLUSTER_NAME="istio-learning"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 readonly CONFIG_FILE="${SCRIPT_DIR}/kind-config.yaml"
+# shellcheck source=../scripts/lib/container-runtime.sh
+source "${PROJECT_DIR}/scripts/lib/container-runtime.sh"
 
 # Colors for output
 RED='\033[0;31m'
@@ -31,7 +34,7 @@ check_prerequisites() {
 
     if ! command -v kind &> /dev/null; then
         log_error "kind is not installed. Please install it first."
-        echo "  curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.31.0/kind-linux-amd64"
+        echo "  curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.32.0/kind-linux-amd64"
         echo "  chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind"
         exit 1
     fi
@@ -41,21 +44,20 @@ check_prerequisites() {
         exit 1
     fi
 
-    if ! command -v docker &> /dev/null; then
-        log_error "docker is not installed. Please install it first."
+    if ! detect_container_runtime; then
+        log_error "No running container engine found."
+        echo "  Prefer Podman:  podman machine start"
+        echo "  Or Docker:      start Docker Desktop"
+        echo "  docker-compose is not required for this lab."
         exit 1
     fi
 
-    if ! docker info &> /dev/null; then
-        log_error "Docker daemon is not running. Please start Docker first."
-        exit 1
-    fi
-
+    log_info "Using container engine: ${CONTAINER_RUNTIME} (KIND_EXPERIMENTAL_PROVIDER=${KIND_EXPERIMENTAL_PROVIDER})"
     log_info "All prerequisites met."
 }
 
 cluster_exists() {
-    kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"
+    kind_cluster_exists "${CLUSTER_NAME}"
 }
 
 create_cluster() {

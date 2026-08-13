@@ -1,5 +1,5 @@
 # Observability Stack Application
-# Deploys Prometheus, Grafana, Kiali, and Jaeger for Istio monitoring
+# Deploys Prometheus, Grafana, Kiali, Jaeger, Loki, and Alloy for Istio monitoring
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

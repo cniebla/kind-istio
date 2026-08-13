@@ -14,8 +14,8 @@ Kind cluster configuration and lifecycle management scripts.
 ## Cluster Specifications
 
 - **Name**: `istio-learning`
-- **Kubernetes Version**: v1.34.3
-- **Nodes**: 1 control-plane + 1 worker (optimized for 32GB RAM)
+- **Kubernetes Version**: v1.36.1
+- **Nodes**: 1 control-plane (16GB lean profile; add a worker on 32GB hosts)
 - **Port Mappings**: 8888→80, 8443→443 (host port mappings for direct container access)
 
 ## Usage

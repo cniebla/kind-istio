@@ -8,6 +8,9 @@ readonly CLUSTER_NAME="istio-learning"
 readonly POOL_NAME="kind-pool"
 readonly NAMESPACE="metallb-system"
 readonly DOCKER_NETWORK="kind"
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/container-runtime.sh
+source "${SCRIPT_DIR}/lib/container-runtime.sh"
 
 # Colors for output
 RED='\033[0;31m'
@@ -30,10 +33,11 @@ log_error() {
 check_prerequisites() {
     log_info "Checking prerequisites..."
 
-    if ! command -v docker &> /dev/null; then
-        log_error "docker is not installed"
+    if ! detect_container_runtime; then
+        log_error "No running container engine found (podman or docker)"
         exit 1
     fi
+    log_info "Using container engine: ${CONTAINER_RUNTIME}"
 
     if ! command -v kubectl &> /dev/null; then
         log_error "kubectl is not installed"
@@ -50,12 +54,11 @@ check_prerequisites() {
 get_kind_subnet() {
     local subnet
     # println puts each subnet on its own line; grep -v ':' filters out IPv6
-    subnet=$(docker network inspect "${DOCKER_NETWORK}" \
-        --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' 2>/dev/null \
+    subnet=$(container_network_inspect "${DOCKER_NETWORK}" 2>/dev/null \
         | grep -v ':' | head -1)
 
     if [[ -z "${subnet}" ]]; then
-        log_error "Could not inspect Docker network '${DOCKER_NETWORK}'"
+        log_error "Could not inspect ${CONTAINER_RUNTIME} network '${DOCKER_NETWORK}'"
         log_error "Make sure the kind cluster exists: kind get clusters"
         exit 1
     fi

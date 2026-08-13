@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Append a Grok co-author trailer to every commit in this repo.
+# Grok has no built-in attribution toggle; this hook is the repo setting.
+set -euo pipefail
+
+MSG_FILE="${1:?}"
+SOURCE="${2:-}"
+
+case "${SOURCE}" in
+    merge|squash) exit 0 ;;
+esac
+
+readonly TRAILER="Co-authored-by: Grok <noreply@x.ai>"
+
+if grep -qiE '^Co-authored-by:[[:space:]]*Grok\b' "${MSG_FILE}"; then
+    exit 0
+fi
+
+# Keep trailers at the end, separated by a blank line when needed.
+if [[ -s "${MSG_FILE}" ]] && [[ -n "$(tail -c 1 "${MSG_FILE}" || true)" ]]; then
+    printf '\n' >> "${MSG_FILE}"
+fi
+if [[ -s "${MSG_FILE}" ]] && [[ -n "$(tail -n 1 "${MSG_FILE}")" ]]; then
+    printf '\n' >> "${MSG_FILE}"
+fi
+printf '%s\n' "${TRAILER}" >> "${MSG_FILE}"

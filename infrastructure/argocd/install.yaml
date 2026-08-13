@@ -3,11 +3,11 @@
 # The actual installation is done by the init-argocd.sh script which
 # applies the manifest directly from the ArgoCD GitHub releases.
 #
-# Version: v3.2.3
-# Source: https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.3/manifests/install.yaml
+# Version: v3.5.0
+# Source: https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
 #
 # For manual installation:
-#   kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.3/manifests/install.yaml
+#   kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
 #
 # This approach ensures we always use the official, tested manifest
 # rather than maintaining a local copy that could become outdated.
@@ -22,6 +22,6 @@ metadata:
     app.kubernetes.io/name: argocd
     app.kubernetes.io/part-of: kind-istio
 data:
-  version: "v3.2.3"
-  source: "https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.3/manifests/install.yaml"
+  version: "v3.5.0"
+  source: "https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml"
   installation-method: "scripts/init-argocd.sh"

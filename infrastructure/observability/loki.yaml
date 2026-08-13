@@ -9,7 +9,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
 automountServiceAccountToken: true
 ---
 # Source: loki/templates/config.yaml
@@ -22,7 +22,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
 data:
   config.yaml: |
     
@@ -113,7 +113,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
 data:
   runtime-config.yaml: |
     {}
@@ -126,7 +126,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
   name: loki-clusterrole
 rules:
 - apiGroups: [""] # "" indicates the core API group
@@ -142,7 +142,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
 subjects:
   - kind: ServiceAccount
     name: loki
@@ -162,7 +162,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
   annotations:
 spec:
   type: ClusterIP
@@ -187,7 +187,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
     variant: headless
     prometheus.io/service-monitor: "false"
   annotations:
@@ -212,7 +212,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
   annotations:
 spec:
   type: ClusterIP
@@ -240,7 +240,7 @@ metadata:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.5.5"
+    app.kubernetes.io/version: "3.6.5"
     app.kubernetes.io/component: single-binary
     app.kubernetes.io/part-of: memberlist
 spec:
@@ -283,7 +283,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: loki
-          image: docker.io/grafana/loki:3.5.5
+          image: docker.io/grafana/loki:3.6.5
           imagePullPolicy: IfNotPresent
           args:
             - -config.file=/etc/loki/config/config.yaml

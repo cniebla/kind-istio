@@ -1,6 +1,6 @@
 # Istio Operator configuration for Kind learning environment
 # Profile: demo (includes all components with high observability)
-# Version: 1.28.2
+# Version: 1.30.3
 apiVersion: install.istio.io/v1alpha1
 kind: IstioOperator
 metadata:
@@ -66,10 +66,10 @@ spec:
                 port: 443
                 targetPort: 8443
 
-    # Egress Gateway (enabled for demo profile)
+    # Egress gateway off: not needed for Bookinfo ingress labs; saves RAM on 16GB hosts
     egressGateways:
       - name: istio-egressgateway
-        enabled: true
+        enabled: false
         k8s:
           resources:
             requests:

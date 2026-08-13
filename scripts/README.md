@@ -31,7 +31,7 @@ Installs ArgoCD and configures access to the private repository.
 ### What it does
 
 1. Creates the `argocd` namespace
-2. Installs ArgoCD v3.2.3
+2. Installs Argo CD v3.5.0
 3. Waits for all pods to be ready
 4. Configures repository credentials
 5. Applies the root Application

@@ -1,0 +1,19 @@
+# Project-scoped Grok settings for kind-istio.
+# Only [mcp_servers], [plugins], [permission], and [mcp] are read from this file.
+# Shared with colleagues who clone the repo.
+
+[permission]
+allow = [
+  "Bash(chmod +x *)",
+  "Bash(git add *)",
+  "Bash(git commit *)",
+  "Bash(git push *)",
+  "Bash(git pull *)",
+  "Bash(kubectl *)",
+  "Bash(kind *)",
+  "Bash(istioctl *)",
+  "Bash(docker *)",
+  "Bash(podman *)",
+  "Bash(helm *)",
+  "Bash(argocd *)",
+]

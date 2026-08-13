@@ -1,6 +1,6 @@
 # Istio Service Mesh
 
-Istio v1.28.2 installation and configuration for Kind cluster.
+Istio v1.30.3 installation and configuration for Kind cluster.
 
 ## Files
 
@@ -17,8 +17,8 @@ Ensure istioctl is installed:
 istioctl version
 
 # If not installed:
-curl -L https://istio.io/downloadIstio | ISTIO_VERSION=1.28.2 sh -
-sudo mv istio-1.28.2/bin/istioctl /usr/local/bin/
+curl -L https://istio.io/downloadIstio | ISTIO_VERSION=1.30.3 sh -
+sudo mv istio-1.30.3/bin/istioctl /usr/local/bin/
 ```
 
 ## Installation

@@ -35,3 +35,7 @@ charts/*.tgz
 
 # Downloaded Istio
 istio-*/
+
+# Local AI tool leftovers (this repo is Grok-managed)
+.claude/
+CLAUDE.local.md

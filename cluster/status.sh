@@ -31,7 +31,10 @@ section() {
 }
 
 cluster_exists() {
-    kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"
+    # shellcheck source=../scripts/lib/container-runtime.sh
+    source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/lib/container-runtime.sh"
+    detect_container_runtime || true
+    kind_cluster_exists "${CLUSTER_NAME}"
 }
 
 show_status() {
@@ -82,13 +85,13 @@ show_status() {
     fi
 
     section "Port Mappings"
-    echo "Host Port 80   -> Istio Ingress Gateway (HTTP)"
-    echo "Host Port 443  -> Istio Ingress Gateway (HTTPS)"
+    echo "Host Port 8888 -> container 80  (Istio Ingress Gateway HTTP fallback)"
+    echo "Host Port 8443 -> container 443 (Istio Ingress Gateway HTTPS fallback)"
     echo "Host Port 30000-30001 -> NodePort services"
 
     section "Quick Access"
-    echo "Bookinfo:  http://localhost/productpage"
-    echo "ArgoCD:    https://localhost:8081 (requires port-forward)"
+    echo "Bookinfo:  http://localhost:8888/productpage (port-forward or Kind mapping)"
+    echo "Argo CD:   https://localhost:8081 (requires ./scripts/port-forward.sh)"
     echo ""
 }
 

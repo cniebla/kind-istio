@@ -8,6 +8,8 @@ set -uo pipefail
 readonly CLUSTER_NAME="istio-learning"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly PROJECT_DIR="$(dirname "${SCRIPT_DIR}")"
+# shellcheck source=lib/container-runtime.sh
+source "${SCRIPT_DIR}/lib/container-runtime.sh"
 
 # Colors for output
 RED='\033[0;31m'
@@ -89,10 +91,16 @@ parse_args() {
 test_prerequisites() {
     log_section "Prerequisites"
 
-    if command -v docker &> /dev/null; then
-        test_pass "Docker installed: $(docker --version | head -1)"
+    if command -v podman &> /dev/null && podman info &> /dev/null; then
+        test_pass "Podman running: $(podman version --format '{{.Client.Version}}' 2>/dev/null || echo ok)"
+    elif command -v docker &> /dev/null && docker info &> /dev/null; then
+        test_pass "Docker running: $(docker --version | head -1)"
+    elif command -v podman &> /dev/null; then
+        test_fail "Podman installed but machine is not running (podman machine start)"
+    elif command -v docker &> /dev/null; then
+        test_fail "Docker CLI present but daemon is not running"
     else
-        test_fail "Docker not installed"
+        test_fail "No container engine (install Podman or Docker; compose is not required)"
     fi
 
     if command -v kind &> /dev/null; then
@@ -118,7 +126,7 @@ test_prerequisites() {
 test_cluster() {
     log_section "Kind Cluster"
 
-    if kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"; then
+    if kind_cluster_exists "${CLUSTER_NAME}"; then
         test_pass "Cluster '${CLUSTER_NAME}' exists"
     else
         test_fail "Cluster '${CLUSTER_NAME}' does not exist"
@@ -135,10 +143,10 @@ test_cluster() {
 
     local nodes_ready
     nodes_ready=$(kubectl get nodes --no-headers 2>/dev/null | grep -c " Ready" || echo "0")
-    if [[ "${nodes_ready}" -ge 2 ]]; then
-        test_pass "All nodes ready (${nodes_ready} nodes)"
+    if [[ "${nodes_ready}" -ge 1 ]]; then
+        test_pass "Nodes ready (${nodes_ready} node(s))"
     else
-        test_fail "Not all nodes ready (${nodes_ready} ready)"
+        test_fail "No nodes ready (${nodes_ready} ready)"
     fi
 }
 
@@ -347,6 +355,7 @@ main() {
     echo "========================================"
 
     parse_args "$@"
+    detect_container_runtime || true
 
     test_prerequisites
     test_cluster || true

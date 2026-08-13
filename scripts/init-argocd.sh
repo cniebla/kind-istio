@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-readonly ARGOCD_VERSION="v3.2.3"
+readonly ARGOCD_VERSION="v3.5.0"
 readonly ARGOCD_MANIFEST="https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 readonly REPO_URL="git@github.com:cniebla/kind-istio.git"
 readonly REPO_URL_HTTPS="https://github.com/cniebla/kind-istio.git"

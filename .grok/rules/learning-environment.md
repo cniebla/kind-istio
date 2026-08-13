@@ -1,0 +1,73 @@
+# Learning environment
+
+This repo is both the infrastructure definition and the GitOps source for a
+local Kind cluster. It is meant to be created, used, and deleted often.
+
+## Why these versions
+
+Pin versions in the root `README.md` version matrix and keep that table
+authoritative. Choose combinations that Istio officially supports — do not jump
+to a newer Kubernetes just because Kind published a node image.
+
+Current rationale (August 2026):
+
+- Kind `v0.32.0` defaults to Kubernetes `v1.36.1`.
+- Istio `1.30.x` officially supports Kubernetes 1.32–1.36.
+- Argo CD `v3.5.x` is the current stable line.
+- MetalLB `0.16.x` is the current stable Helm chart used for Kind LoadBalancer IPs.
+
+If Istio's supported Kubernetes range lags Kind's default, stay on the newest
+Kubernetes Istio lists as supported.
+
+## Resources
+
+Default is a **16 GB lean profile** (this Mac mini / a ~4 GiB Podman VM):
+
+- Prefer Podman over Docker Desktop. `docker-compose` is not used.
+- One Kind control-plane node (no worker)
+- Istio `demo` profile with the egress gateway disabled
+- Argo CD + Bookinfo + MetalLB
+- Do **not** auto-deploy observability (Prometheus/Grafana/Kiali/Jaeger/Loki/Alloy). That stack is ~3.5 GiB and lives in `infrastructure/argocd/optional/`.
+
+On a 32 GB host, add a Kind worker if you want, give the Podman/Docker VM ~8–12 GiB, and apply the optional observability Application.
+
+Rough memory (lean): Kind node ~1.5 GB, Istio (no egress) ~1.5 GB, Argo CD ~0.5 GB, Bookinfo ~0.5 GB.
+
+On macOS, MetalLB IPs live on the Docker/Podman Linux VM bridge. They are
+reachable from Kind nodes, not from the macOS host. Use `kubectl port-forward`
+or the Kind host port mappings (`8888→80`, `8443→443`) for browser access.
+
+## Bring-up order
+
+1. `./cluster/start.sh` — Kind cluster
+2. `istioctl install -f infrastructure/istio/istio-operator.yaml -y` — Istio
+3. `./scripts/init-argocd.sh` — Argo CD; choose **Skip** on the public HTTPS repo
+4. `./scripts/configure-metallb.sh` — after Argo CD syncs MetalLB
+5. Argo CD auto-syncs Bookinfo and the observability stack
+
+Tear down with `./cluster/stop.sh`.
+
+## Bookinfo
+
+Polyglot demo used to teach Istio traffic management:
+
+- `productpage` (Python) → `details` (Ruby) and `reviews` (Java)
+- `reviews` v1: no ratings; v2: black stars; v3: red stars (v2/v3 call `ratings`)
+
+Default VirtualService is round-robin across review versions. Traffic-shifting,
+canary, header-based A/B, fault injection, circuit breaking, and mTLS checks
+are the intended exercises. Examples live in `apps/bookinfo/README.md`.
+
+## Learning objectives
+
+1. Kind cluster lifecycle
+2. Istio traffic management and observability
+3. Argo CD GitOps and the App of Apps pattern
+4. Lab layout, documentation, and idempotent scripts
+5. Multi-service polyglot patterns via Bookinfo
+
+## Secrets
+
+Never commit kubeconfigs, SSH keys, or tokens. The public HTTPS repo needs no
+Argo CD credentials. Private forks can use `init-argocd.sh --ssh-key` or
+`--token`.

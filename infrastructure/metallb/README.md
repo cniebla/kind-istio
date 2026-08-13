@@ -22,7 +22,7 @@ MetalLB is split into two ArgoCD apps to handle CRD ordering:
 
 | App | Source | Sync Wave | Purpose |
 |-----|--------|-----------|---------|
-| `metallb` | Helm chart `0.14.9` | 0 | Installs controller, speaker, CRDs |
+| `metallb` | Helm chart `0.16.1` | 0 | Installs controller, speaker, CRDs |
 | `metallb-config` | `infrastructure/metallb/` | 1 | Applies `IPAddressPool` and `L2Advertisement` |
 
 The sync wave ordering ensures CRDs exist before pool config is applied.
