@@ -110,7 +110,13 @@ main() {
     "${SCRIPT_DIR}/init-argocd.sh" "${argocd_args[@]}"
 
     log_step "Waiting for MetalLB"
-    kubectl wait --for=condition=Available deployment -n metallb-system --all --timeout=180s || true
+    for _ in $(seq 1 36); do
+        if kubectl get deploy -n metallb-system --no-headers 2>/dev/null | grep -q controller; then
+            break
+        fi
+        sleep 5
+    done
+    kubectl wait --for=condition=Available deployment -n metallb-system --all --timeout=180s
     "${SCRIPT_DIR}/configure-metallb.sh"
 
     log_step "Waiting for Bookinfo"

@@ -106,6 +106,7 @@ metadata:
   labels:
     app.kubernetes.io/name: metallb-pool
     app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
 spec:
   addresses:
     - ${ip_range}
@@ -118,6 +119,7 @@ metadata:
   labels:
     app.kubernetes.io/name: metallb-l2-advertisement
     app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
 spec:
   ipAddressPools:
     - ${POOL_NAME}

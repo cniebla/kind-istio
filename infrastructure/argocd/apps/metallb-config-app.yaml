@@ -30,10 +30,16 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
     syncOptions:
       - CreateNamespace=false
       - ApplyOutOfSyncOnly=true
-      # Required until metallb-app CRDs are fully established
+      # Required until metallb-app CRDs/webhook are fully established
       - SkipDryRunOnMissingResource=true
   ignoreDifferences:
     - group: metallb.io
