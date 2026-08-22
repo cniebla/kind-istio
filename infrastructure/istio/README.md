@@ -2,11 +2,19 @@
 
 Istio v1.30.3 installation and configuration for Kind cluster.
 
+Istio is installed with **`istioctl`**, not Argo CD, so the sidecar injection
+webhook exists before Bookinfo pods are created. Do not wrap
+`istio-operator.yaml` in an Application.
+
+Bring-up: `./scripts/bootstrap.sh` in the repo root.
+
 ## Files
 
 | File | Description |
 |------|-------------|
-| `istio-operator.yaml` | IstioOperator manifest (demo profile) |
+| `istio-operator.yaml` | IstioOperator (demo profile, no egress; `istioctl install`) |
+| `telemetry.yaml` | Mesh-wide tracing (provider `jaeger` → `zipkin.observability`) |
+| `kustomization.yaml` | Argo CD `istio-telemetry` syncs this directory (Telemetry CR only) |
 
 ## Prerequisites
 
@@ -23,9 +31,12 @@ sudo mv istio-1.30.3/bin/istioctl /usr/local/bin/
 
 ## Installation
 
+Prefer `./scripts/bootstrap.sh`. To install Istio alone on an existing cluster:
+
 ```bash
 # 1. Install Istio using the operator manifest
 istioctl install -f infrastructure/istio/istio-operator.yaml -y
+kubectl apply -f infrastructure/istio/telemetry.yaml
 
 # 2. Verify control plane is responding
 istioctl proxy-status
@@ -63,7 +74,7 @@ Using the `demo` profile optimized for learning:
 ### Features Enabled
 
 - Access logging to stdout (all requests logged)
-- 100% trace sampling (for learning/debugging)
+- Tracing via the Telemetry API (`telemetry.yaml`): 100% sampling to provider `jaeger` (Zipkin on `zipkin.observability:9411`). On the lean profile the collector is absent and Envoy drops spans.
 - Outbound traffic: ALLOW_ANY mode
 
 ## Enable Sidecar Injection
@@ -110,16 +121,17 @@ curl http://localhost:30000/productpage
 Key configurations:
 
 ```yaml
-# Access logging format
 accessLogFile: /dev/stdout
 
-# Full tracing for learning
-tracing:
-  sampling: 100.0
+extensionProviders:
+  - name: jaeger
+    zipkin:
+      service: zipkin.observability.svc.cluster.local
+      port: 9411
 
-# Ingress gateway: LoadBalancer type (MetalLB assigns external IP)
 service:
   type: LoadBalancer
+  # HTTP NodePort 30000 / HTTPS 30001 (Kind extraPortMappings)
 ```
 
 ## Useful Commands
@@ -149,21 +161,16 @@ istioctl analyze -n <namespace>
 
 ## Observability Dashboards
 
-Istio demo profile includes addons. To access:
+Addons are **not** installed with the demo profile here. They live in
+`infrastructure/observability` and deploy only with
+`./scripts/bootstrap.sh --with-observability`. Then:
 
 ```bash
-# Kiali (service mesh dashboard)
-istioctl dashboard kiali
-
-# Jaeger (distributed tracing)
-istioctl dashboard jaeger
-
-# Grafana (metrics)
-istioctl dashboard grafana
-
-# Prometheus (metrics database)
-istioctl dashboard prometheus
+./scripts/observability-ui.sh
 ```
+
+Do not use `istioctl dashboard *` for this lab; those look in `istio-system`,
+and the UIs run in `observability`.
 
 ## Troubleshooting
 

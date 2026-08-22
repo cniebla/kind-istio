@@ -55,5 +55,8 @@ See [bookinfo/README.md](bookinfo/README.md) for deployment details.
 
 1. Create a new directory under `apps/`
 2. Add Kubernetes manifests (namespace, deployments, services)
-3. Add Istio resources (VirtualService, DestinationRule) if needed
-4. Create an ArgoCD Application manifest in `infrastructure/argocd/apps/`
+3. Label the namespace `istio-injection: enabled` if it should be in the mesh
+4. Add Istio resources (Gateway, VirtualService, DestinationRule, PeerAuthentication as needed)
+5. Set `app.kubernetes.io/part-of: kind-istio` and `app.kubernetes.io/managed-by: argocd`
+6. Create an Argo CD Application in `infrastructure/argocd/apps/` (HTTPS `repoURL`)
+7. Commit and push; Argo CD syncs from `HEAD`

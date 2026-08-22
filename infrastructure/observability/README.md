@@ -48,14 +48,20 @@ Or forward individual services:
 | Jaeger | http://localhost:16686/jaeger/ | N/A (Jaeger 2 `base_path` is `/jaeger`) |
 | Loki | http://localhost:3100/ready | N/A (API only; query logs in Grafana Explore) |
 
+Pods run in namespace **`observability`** (`kubectl get pods -n observability`),
+not `istio-system`. Tracing path: Telemetry CR in `istio-system` → Zipkin on
+`zipkin.observability:9411` → Jaeger. The lean profile still applies the
+Telemetry CR; Envoy drops spans until this stack exists.
+
+Generate Bookinfo traffic before opening Kiali Traffic Graph or Grafana Mesh
+(an empty last-1m graph is expected after idle). Grafana **Explore** is the Loki
+UI; `http://localhost:3100/ready` is a health check, not a dashboard.
+
 ## Grafana Dashboards
 
-Pre-configured Istio dashboards (under "istio" folder):
-- **Mesh Dashboard** - Overview of all services in the mesh
-- **Service Dashboard** - Per-service metrics breakdown
-- **Workload Dashboard** - Per-workload metrics
-- **Performance Dashboard** - Resource usage monitoring
-- **Control Plane Dashboard** - Istiod health and performance
+Sidecar-mesh dashboards (Istio folder): Mesh, Service, Workload, Performance,
+Control Plane. The sample pack may also list **Ztunnel** and **Wasm** dashboards;
+this lab is sidecar-only, so those stay empty.
 
 ## Querying Logs with Loki
 
@@ -98,6 +104,8 @@ rate({namespace="bookinfo"}[1m])
 ## Architecture
 
 ```
+namespace observability (istio-injection: disabled)
+
 ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
 │    Alloy    │────▶│    Loki     │◀────│   Grafana   │
 │ (DaemonSet) │     │  (storage)  │     │   (query)   │
@@ -105,11 +113,14 @@ rate({namespace="bookinfo"}[1m])
        │                                       │
        ▼                                       ▼
   /var/log/pods                          Dashboards
+
+Jaeger (zipkin.observability:9411) ← Istio Telemetry provider "jaeger"
+Kiali ← Prometheus + Grafana + Jaeger in this namespace
 ```
 
 ## Modifications from Upstream
 
-These manifests are based on `istio-1.30.3/samples/addons/` with:
+These manifests are based on Istio 1.30.3 samples/addons with:
 
 1. **Resource limits added** - Prevents unbounded memory consumption
 2. **Reduced retention** - 1 day for Prometheus, 24h for Loki; Jaeger uses emptyDir
@@ -117,6 +128,7 @@ These manifests are based on `istio-1.30.3/samples/addons/` with:
 4. **Removed pod anti-affinity** - For single-node Kind cluster compatibility
 5. **Removed Loki sidecar** - Rules sidecar not needed for basic logging
 6. **Grafana Alloy instead of Promtail** - Promtail reached EOL in March 2026; Alloy is the official OSS successor and keeps the same Loki labels (`namespace`, `pod`, `container`, `job`)
+7. **Namespace `observability`** - not `istio-system`; `istio-injection: disabled`
 
 ## Customization
 

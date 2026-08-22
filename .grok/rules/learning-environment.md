@@ -29,7 +29,8 @@ Default is a **16 GB lean profile** (this Mac mini / a ~4 GiB Podman VM):
 - Argo CD + Bookinfo + MetalLB
 - Do **not** auto-deploy observability (Prometheus/Grafana/Kiali/Jaeger/Loki/Alloy). That stack is ~3.5 GiB and lives in `infrastructure/argocd/optional/`. Enable it only with `./scripts/bootstrap.sh --with-observability`. Host RAM is a hint, never an auto-select.
 
-On a 32 GB host, add a Kind worker if you want, give the Podman/Docker VM ~8–12 GiB, and apply the optional observability Application.
+On a 32 GB host, give the Podman/Docker VM ~8–12 GiB if you use a VM, and pass
+`--with-observability`. A Kind worker is optional and not part of bootstrap.
 
 Rough memory (lean): Kind node ~1.5 GB, Istio (no egress) ~1.5 GB, Argo CD ~0.5 GB, Bookinfo ~0.5 GB.
 
@@ -41,10 +42,8 @@ access. On Linux, the MetalLB IP is reachable from the host.
 ## Bring-up order
 
 1. `./scripts/bootstrap.sh` — lean profile (Kind, Istio, Argo CD, MetalLB, Bookinfo)
-2. Add `--with-observability` on 32 GB hosts when you want the full stack
+2. Add `--with-observability` when you want the full stack
 3. Tear down with `./cluster/stop.sh --yes`
-
-Tear down with `./cluster/stop.sh`.
 
 ## Bookinfo
 
@@ -53,9 +52,10 @@ Polyglot demo used to teach Istio traffic management:
 - `productpage` (Python) → `details` (Ruby) and `reviews` (Java)
 - `reviews` v1: no ratings; v2: black stars; v3: red stars (v2/v3 call `ratings`)
 
-Default VirtualService is round-robin across review versions. Traffic-shifting,
-canary, header-based A/B, fault injection, circuit breaking, and mTLS checks
-are the intended exercises. Examples live in `apps/bookinfo/README.md`.
+Default VirtualService is round-robin across review versions. Bookinfo uses
+STRICT mTLS. Traffic-shifting, canary (`overlays/reviews-90-10/`), header-based
+A/B, fault injection, and mTLS checks are the intended exercises. Details live
+in `apps/bookinfo/README.md`.
 
 ## Learning objectives
 

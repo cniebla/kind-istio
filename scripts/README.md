@@ -8,12 +8,26 @@ Utility scripts for cluster and application management.
 |--------|-------------|
 | `bootstrap.sh` | Idempotent lab bring-up (lean by default; `--with-observability` for the full stack) |
 | `check-versions.sh` | Verify kind/kubectl/istioctl against the README matrix |
-| `init-argocd.sh` | Install Argo CD and apply the root Application |
-| `get-argocd-password.sh` | Retrieve ArgoCD admin password |
-| `port-forward.sh` | Start port forwarding for ArgoCD UI |
+| `init-argocd.sh` | Install Argo CD and apply the root Application (`--with-observability` optional) |
+| `get-argocd-password.sh` | Retrieve Argo CD admin password |
+| `port-forward.sh` | Port-forward the Argo CD UI (Bookinfo uses Kind :30000, not this script) |
 | `observability-ui.sh` | Port-forward all observability UIs (Grafana, Prometheus, etc.) |
 | `configure-metallb.sh` | Auto-detect Docker subnet and configure MetalLB IP address pool |
 | `test-setup.sh` | Validate the entire setup (cluster, Istio, ArgoCD, Bookinfo) |
+
+## bootstrap.sh
+
+Idempotent bring-up. Lean profile is the default.
+
+```bash
+./bootstrap.sh
+./bootstrap.sh --with-observability
+./bootstrap.sh --recreate --with-observability
+```
+
+Runs version check, Kind, `istioctl` install, Argo CD, MetalLB pool, and
+optionally the observability Application. See the root `README.md` for
+lean vs full.
 
 ## init-argocd.sh
 
@@ -22,6 +36,7 @@ Installs Argo CD and applies the root Application. The public HTTPS repo needs n
 ```bash
 # Public HTTPS repo (no credentials)
 ./init-argocd.sh --skip-credentials
+./init-argocd.sh --skip-credentials --with-observability
 
 # Interactive mode (prompts for credentials)
 ./init-argocd.sh
@@ -36,11 +51,12 @@ Installs Argo CD and applies the root Application. The public HTTPS repo needs n
 ### What it does
 
 1. Creates the `argocd` namespace
-2. Installs Argo CD v3.5.0
+2. Installs Argo CD v3.5.0 (server-side apply)
 3. Waits for all pods to be ready
-4. Configures repository credentials
+4. Skips repo credentials unless `--ssh-key` / `--token` (public HTTPS)
 5. Applies the root Application
-6. Displays access instructions
+6. Optionally applies observability (`--with-observability`)
+7. Displays access instructions
 
 ## get-argocd-password.sh
 
@@ -52,14 +68,12 @@ Retrieves the initial ArgoCD admin password.
 
 ## port-forward.sh
 
-Starts port forwarding for accessing ArgoCD and Bookinfo.
+Port-forwards the Argo CD UI only.
 
 ```bash
 ./port-forward.sh
-
-# Access points:
-# - ArgoCD UI: https://localhost:8081
-# - Bookinfo: http://localhost (via Istio ingress)
+# Argo CD: https://localhost:8081
+# Bookinfo: http://localhost:30000/productpage (Kind NodePort; no extra forward)
 ```
 
 ## observability-ui.sh
@@ -124,9 +138,9 @@ Validates the entire environment setup.
 3. **Istio**: Namespace, Istiod, ingress gateway, control plane
 4. **Argo CD**: Namespace, pods, applications, sync status
 5. **MetalLB**: Speaker/controller, IP pool, ingress EXTERNAL-IP
-6. **Bookinfo**: Namespace, pods with sidecars, services, Istio resources
-7. **Observability**: Prometheus, Grafana, Kiali, Jaeger, Loki, Alloy (skipped if not deployed)
-8. **HTTP Access** (`--full`): Productpage via MetalLB / :8888 / :30000, in-mesh details call
+6. **Bookinfo**: Namespace, sidecars, services, Istio resources, STRICT PeerAuthentication
+7. **Observability**: Stack in namespace `observability` (skipped if not deployed)
+8. **HTTP Access** (`--full`): Productpage via MetalLB / :8888 / :30000; in-mesh details via the app container (mTLS)
 
 ## Making Scripts Executable
 

@@ -1,70 +1,42 @@
 # Infrastructure Components
 
-Platform-level components that provide the foundation for application workloads.
+Platform-level components. Bring-up is `./scripts/bootstrap.sh` in the repo root
+(add `--with-observability` for the optional stack). This folder is not a
+second install path.
+
+## Who mutates what
+
+| Layer | Owner | Notes |
+|-------|--------|--------|
+| Kind | `cluster/start.sh` | Called by bootstrap |
+| Istio control plane + ingress | `istioctl install -f infrastructure/istio/istio-operator.yaml` | **Not** an Argo CD Application. The mutating webhook must exist before Bookinfo pods are created. |
+| Mesh Telemetry CR | Argo CD `istio-telemetry` | `infrastructure/istio/telemetry.yaml` |
+| MetalLB Helm chart | Argo CD `metallb` | L2 speaker only (no FRR-K8s) |
+| MetalLB IP pool | Git default + `configure-metallb.sh` | Argo ignores `/spec/addresses` so the live range can differ from Git |
+| Bookinfo | Argo CD `bookinfo` | From `apps/bookinfo/` |
+| Observability | Argo CD `observability` | Applied only with `--with-observability`; path `infrastructure/observability` |
+
+Argo CD syncs from GitHub `HEAD`, not the working tree. Push before you expect
+those Applications to change.
 
 ## Components
 
 | Component | Directory | Description |
 |-----------|-----------|-------------|
-| Istio | `istio/` | Service mesh for traffic management and observability |
-| ArgoCD | `argocd/` | GitOps continuous delivery |
-| MetalLB | `metallb/` | Load balancer for `LoadBalancer` service types |
-| Observability | `observability/` | Prometheus, Grafana, Kiali, Jaeger, Loki, Alloy |
+| Istio | `istio/` | Operator manifest (istioctl) + Telemetry CR |
+| Argo CD | `argocd/` | GitOps controller and App of Apps |
+| MetalLB | `metallb/` | L2 IP pool for `LoadBalancer` services |
+| Observability | `observability/` | Optional Prometheus, Grafana, Kiali, Jaeger, Loki, Alloy |
 
 ## Installation Order
 
-Use `./scripts/bootstrap.sh` (add `--with-observability` on 32 GB hosts).
+`./scripts/bootstrap.sh` runs this sequence:
 
 1. **Kind** — `./cluster/start.sh`
-2. **Istio** — `istioctl` (webhook must exist before Bookinfo pods)
+2. **Istio** — `istioctl` (webhook before Bookinfo)
 3. **Argo CD** — App of Apps (MetalLB, Bookinfo, mesh Telemetry)
-4. **MetalLB pool** — `./scripts/configure-metallb.sh` after the speaker is up
+4. **MetalLB pool** — `./scripts/configure-metallb.sh` after the controller exists
 5. **Observability** — only if `--with-observability` (namespace `observability`)
-
-## Istio
-
-Service mesh providing:
-- Traffic management (routing, load balancing)
-- Security (mTLS, authorization policies)
-- Observability (metrics, tracing, logging)
-
-See [istio/README.md](istio/README.md) for details.
-
-## ArgoCD
-
-GitOps controller providing:
-- Declarative application deployment
-- Automated sync from Git repository
-- Application health monitoring
-- Rollback capabilities
-
-See [argocd/README.md](argocd/README.md) for details.
-
-## MetalLB
-
-Load balancer providing:
-- Real external IPs for `LoadBalancer` service types (no more `<pending>`)
-- L2 advertisement via ARP on the Docker bridge network
-- IP pool auto-configured from the kind Docker network subnet
-
-See [metallb/README.md](metallb/README.md) for details.
-
-## Observability
-
-Complete monitoring stack deployed via ArgoCD (~3.5Gi memory):
-
-| Component | Purpose |
-|-----------|---------|
-| Prometheus | Metrics collection (1-day retention) |
-| Grafana | Dashboards with Istio + Loki datasources |
-| Kiali | Service mesh topology visualization |
-| Jaeger | Distributed tracing (emptyDir, pod lifetime) |
-| Loki | Log aggregation (24-hour retention) |
-| Alloy | Log collector (DaemonSet on each node) |
-
-Access all UIs with: `./scripts/observability-ui.sh`
-
-See [observability/README.md](observability/README.md) for details.
 
 ## Namespace Layout
 
@@ -75,3 +47,5 @@ See [observability/README.md](observability/README.md) for details.
 | `metallb-system` | MetalLB controller and speaker (L2, no FRR-K8s) |
 | `bookinfo` | Demo app (sidecar injection, STRICT mTLS) |
 | `observability` | Optional Prometheus/Grafana/Kiali/Jaeger/Loki/Alloy |
+
+See each subdirectory README for details.

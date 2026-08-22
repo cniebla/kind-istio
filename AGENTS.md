@@ -119,6 +119,10 @@ kind: Application
 metadata:
   name: <app-name>
   namespace: argocd
+  labels:
+    app.kubernetes.io/name: <app-name>
+    app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -172,8 +176,8 @@ Before considering work complete:
 - Scripts succeed on a fresh cluster
 - README files match the current state
 
-Use `./scripts/test-setup.sh` (add `--full` for HTTP checks). Bring-up and
-validation workflows are also captured as project skills.
+Use `./scripts/test-setup.sh` (add `--full` for HTTP checks). Bring-up is
+`./scripts/bootstrap.sh`. Workflows are also captured as project skills.
 
 ## Troubleshooting
 
@@ -182,8 +186,7 @@ validation workflows are also captured as project skills.
 ```bash
 kind get nodes --name istio-learning
 kind export logs --name istio-learning
-kind delete cluster --name istio-learning
-./cluster/start.sh
+./scripts/bootstrap.sh --recreate
 ```
 
 ### Istio

@@ -35,11 +35,15 @@ The default pool (`172.18.255.200-172.18.255.250`) works for most kind setups wh
 ./scripts/configure-metallb.sh
 ```
 
-The script detects the `kind` Docker network subnet and applies the correct range imperatively.
+The script detects the `kind` Docker/Podman network subnet and applies the
+correct range live. The `metallb-config` Application ignores `/spec/addresses`
+so Argo CD `selfHeal` does not overwrite a detected range. Helm installs **L2
+only** (`frrk8s.enabled: false`); expect a controller pod and a speaker pod.
 
 ### Checking Your Subnet
 
 ```bash
+# Docker or Podman (bootstrap uses whichever Kind is using)
 docker network inspect kind --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
 ```
 

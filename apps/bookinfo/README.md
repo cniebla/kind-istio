@@ -68,7 +68,7 @@ Istio's sample polyglot microservices application for demonstrating service mesh
 
 ### Via ArgoCD (Recommended)
 
-The application is automatically deployed by ArgoCD when you push to the repository.
+The application is deployed by Argo CD from Git `HEAD` after bootstrap (or a push).
 
 ```bash
 # Check application status
@@ -81,20 +81,48 @@ argocd app sync bookinfo
 ### Manual Deployment
 
 ```bash
-# Apply all manifests in order
-kubectl apply -f namespace.yaml
-kubectl apply -f bookinfo.yaml
-kubectl apply -f destination-rules.yaml
-kubectl apply -f gateway.yaml
-kubectl apply -f virtualservice.yaml
+# Includes PeerAuthentication (STRICT mTLS)
+kubectl apply -k apps/bookinfo
 
-# Wait for pods to be ready (2/2 indicates sidecar injected)
-kubectl get pods -n bookinfo -w
+kubectl get pods -n bookinfo -w   # 2/2 = sidecar injected
+```
+
+## mTLS
+
+The `bookinfo` namespace uses **STRICT** mTLS (`peer-authentication.yaml`) and
+DestinationRules set `tls.mode: ISTIO_MUTUAL`. Ingress in `istio-system` stays
+on the mesh default (PERMISSIVE) and still uses mTLS when calling Bookinfo.
+
+Verify:
+
+```bash
+kubectl get peerauthentication -n bookinfo
+istioctl authn tls-check -n bookinfo \
+  "$(kubectl get pod -n bookinfo -l app=productpage -o jsonpath='{.items[0].metadata.name}')".bookinfo
+```
+
+Do **not** `curl` from the `istio-proxy` container to another service. That
+bypasses outbound interception and fails under STRICT. Use the app container
+or hit the ingress:
+
+```bash
+# App container (Python; no curl in the image)
+kubectl exec -n bookinfo deploy/productpage-v1 -c productpage -- \
+  python -c 'import urllib.request; print(urllib.request.urlopen("http://details:9080/details/0", timeout=5).read())'
+
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:30000/productpage
 ```
 
 ## Accessing the Application
 
-Get the ingress gateway external IP assigned by MetalLB:
+Prefer the Kind NodePort (macOS or Linux):
+
+```bash
+# http://localhost:30000/productpage
+# http://localhost:8888/productpage   (same NodePort)
+```
+
+On Linux the MetalLB IP is also reachable:
 
 ```bash
 export GW=$(kubectl get svc istio-ingressgateway -n istio-system \
@@ -102,16 +130,18 @@ export GW=$(kubectl get svc istio-ingressgateway -n istio-system \
 echo "http://$GW/productpage"
 ```
 
-From the macOS host, use port-forward instead:
-
-```bash
-kubectl port-forward svc/istio-ingressgateway -n istio-system 8888:80
-# Open: http://localhost:8888/productpage
-```
-
 Refresh multiple times to see different reviews versions (round-robin by default).
 
 ## Traffic Management Examples
+
+Default `reviews` VirtualService is round-robin v1/v2/v3. Argo CD `selfHeal`
+reverts live `kubectl apply` unless you commit and push (or disable selfHeal).
+
+Ready-made canary: `overlays/reviews-90-10/` (90% v1 / 10% v2):
+
+```bash
+kubectl apply -f apps/bookinfo/overlays/reviews-90-10/reviews-virtualservice.yaml
+```
 
 ### Route All Traffic to v1 (No Ratings)
 
@@ -235,9 +265,9 @@ kubectl get svc -n bookinfo
 # Check Istio configuration
 istioctl analyze -n bookinfo
 
-# Test internal connectivity
-kubectl exec -n bookinfo deploy/productpage-v1 -c productpage \
-  -- curl -s http://details:9080/details/0 | head -20
+# Test internal connectivity (app container, not istio-proxy)
+kubectl exec -n bookinfo deploy/productpage-v1 -c productpage -- \
+  python -c 'import urllib.request; print(urllib.request.urlopen("http://details:9080/details/0", timeout=5).read()[:200])'
 
 # Check proxy status
 istioctl proxy-status
@@ -258,16 +288,13 @@ kubectl logs -n bookinfo -l app=productpage -c istio-proxy -f
 kubectl logs -n istio-system -l app=istio-ingressgateway -f
 ```
 
-### Tracing (if Jaeger is installed)
+### Tracing / metrics (full profile only)
 
 ```bash
-istioctl dashboard jaeger
-```
-
-### Metrics (if Prometheus/Grafana are installed)
-
-```bash
-istioctl dashboard grafana
+./scripts/observability-ui.sh
+# Kiali:  http://localhost:20001/kiali/
+# Jaeger: http://localhost:16686/jaeger/
+# Grafana Mesh dashboard: generate traffic first or the last-1m graph is empty
 ```
 
 ## Resource Usage

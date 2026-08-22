@@ -6,6 +6,8 @@ description: Bring up or tear down the Kind + Istio + Argo CD lab. Use when the 
 # Lab bootstrap
 
 Use the scripts in this repo. Do not invent a parallel install path.
+Istio is installed with `istioctl` (not an Argo CD Application) so the
+injection webhook exists before Bookinfo pods are created.
 
 ## Prerequisites
 

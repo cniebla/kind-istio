@@ -8,17 +8,20 @@ Argo CD v3.5.0 installation and configuration for GitOps-based deployments.
 |------|-------------|
 | `namespace.yaml` | ArgoCD namespace definition |
 | `install.yaml` | Installation info (actual manifest fetched from GitHub) |
-| `apps/root-app.yaml` | Root Application (App of Apps pattern) |
-| `apps/metallb-app.yaml` | MetalLB installation (Helm, sync wave 0) |
-| `apps/metallb-config-app.yaml` | MetalLB IP pool configuration (sync wave 1) |
-| `apps/bookinfo-app.yaml` | Bookinfo application definition |
-| `optional/observability-app.yaml` | Observability stack (not auto-synced; for 32GB hosts) |
+| `apps/root-app.yaml` | Root Application (App of Apps) |
+| `apps/istio-telemetry-app.yaml` | Mesh Telemetry CR (tracing provider) |
+| `apps/metallb-app.yaml` | MetalLB Helm chart, L2 only (sync wave 0) |
+| `apps/metallb-config-app.yaml` | MetalLB IP pool (sync wave 1) |
+| `apps/bookinfo-app.yaml` | Bookinfo |
+| `optional/observability-app.yaml` | Observability (not in App of Apps; `--with-observability`) |
 
 ## Quick Start
 
+Bring-up is `./scripts/bootstrap.sh`. To install Argo CD alone:
+
 ```bash
-# Initialize ArgoCD with repository credentials
-./scripts/init-argocd.sh
+./scripts/init-argocd.sh --skip-credentials
+./scripts/init-argocd.sh --skip-credentials --with-observability
 
 # Get admin password
 ./scripts/get-argocd-password.sh
@@ -33,10 +36,11 @@ Argo CD v3.5.0 installation and configuration for GitOps-based deployments.
 The `init-argocd.sh` script:
 
 1. Creates the `argocd` namespace
-2. Installs Argo CD v3.5.0 from official manifest
+2. Installs Argo CD v3.5.0 (server-side apply)
 3. Waits for all pods to be ready
-4. Configures repository credentials (SSH or token)
+4. Skips repo credentials on the public HTTPS repo (`--skip-credentials`)
 5. Applies the root Application
+6. Optionally applies `optional/observability-app.yaml` (`--with-observability`)
 
 ### Manual Installation
 
@@ -99,12 +103,16 @@ This project uses the App of Apps pattern for managing deployments:
 
 ```
 root-app (infrastructure/argocd/apps/)
-├── root-app.yaml           → Manages this directory (self-referential)
-├── metallb-app.yaml        → Installs MetalLB via Helm (wave 0)
-├── metallb-config-app.yaml → Configures IP address pool (wave 1)
-├── bookinfo-app.yaml       → Deploys apps/bookinfo/
-└── observability-app.yaml  → Deploys Prometheus, Grafana, Kiali, Jaeger
+├── root-app.yaml              → this directory (self-referential)
+├── istio-telemetry-app.yaml   → mesh Telemetry CR
+├── metallb-app.yaml           → MetalLB Helm, L2 (wave 0)
+├── metallb-config-app.yaml    → IP pool (wave 1)
+└── bookinfo-app.yaml          → apps/bookinfo/
+
+optional/observability-app.yaml  → not in this directory; bootstrap --with-observability
 ```
+
+Istio itself is **not** an Application (see `infrastructure/README.md`).
 
 ### How It Works
 
@@ -124,12 +132,16 @@ kind: Application
 metadata:
   name: <app-name>
   namespace: argocd
+  labels:
+    app.kubernetes.io/name: <app-name>
+    app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: git@github.com:cniebla/kind-istio.git
+    repoURL: https://github.com/cniebla/kind-istio.git
     targetRevision: HEAD
     path: apps/<app-name>
   destination:
