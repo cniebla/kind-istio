@@ -1,0 +1,17 @@
+# Mesh-wide tracing. Provider "jaeger" is defined on IstioOperator
+# (zipkin.observability). Safe on the lean profile: Envoy drops spans
+# if the collector is not running.
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: mesh-default
+  namespace: istio-system
+  labels:
+    app.kubernetes.io/name: mesh-default
+    app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
+spec:
+  tracing:
+    - providers:
+        - name: jaeger
+      randomSamplingPercentage: 100.0

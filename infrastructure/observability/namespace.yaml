@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    app.kubernetes.io/name: observability
+    app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
+    istio-injection: disabled

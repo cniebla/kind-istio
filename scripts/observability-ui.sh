@@ -17,6 +17,7 @@ GRAFANA_PORT=3000
 KIALI_PORT=20001
 JAEGER_PORT=16686
 LOKI_PORT=3100
+readonly OBS_NS="observability"
 
 # Track background PIDs
 declare -a PIDS=()
@@ -47,11 +48,11 @@ usage() {
     echo "Without options, forwards all observability UIs."
     echo ""
     echo "URLs:"
-    echo "  Prometheus:  http://localhost:${PROMETHEUS_PORT}"
+    echo "  Prometheus:  http://localhost:${PROMETHEUS_PORT}/query"
     echo "  Grafana:     http://localhost:${GRAFANA_PORT}"
-    echo "  Kiali:       http://localhost:${KIALI_PORT}"
-    echo "  Jaeger:      http://localhost:${JAEGER_PORT}"
-    echo "  Loki:        http://localhost:${LOKI_PORT}"
+    echo "  Kiali:       http://localhost:${KIALI_PORT}/kiali/"
+    echo "  Jaeger:      http://localhost:${JAEGER_PORT}/jaeger/"
+    echo "  Loki:        http://localhost:${LOKI_PORT}/ready"
 }
 
 cleanup() {
@@ -63,7 +64,7 @@ cleanup() {
 
 check_pod_ready() {
     local label="$1"
-    kubectl get pods -n istio-system -l "${label}" -o jsonpath='{.items[0].status.phase}' 2>/dev/null | grep -q "Running"
+    kubectl get pods -n "${OBS_NS}" -l "${label}" -o jsonpath='{.items[0].status.phase}' 2>/dev/null | grep -q "Running"
 }
 
 forward_prometheus() {
@@ -71,8 +72,8 @@ forward_prometheus() {
         log_error "Prometheus is not running"
         return 1
     fi
-    log_info "Prometheus: http://localhost:${PROMETHEUS_PORT}"
-    kubectl port-forward -n istio-system svc/prometheus ${PROMETHEUS_PORT}:9090 &
+    log_info "Prometheus: http://localhost:${PROMETHEUS_PORT}/query"
+    kubectl port-forward -n "${OBS_NS}" svc/prometheus ${PROMETHEUS_PORT}:9090 &
     PIDS+=($!)
 }
 
@@ -82,7 +83,7 @@ forward_grafana() {
         return 1
     fi
     log_info "Grafana:    http://localhost:${GRAFANA_PORT}"
-    kubectl port-forward -n istio-system svc/grafana ${GRAFANA_PORT}:3000 &
+    kubectl port-forward -n "${OBS_NS}" svc/grafana ${GRAFANA_PORT}:3000 &
     PIDS+=($!)
 }
 
@@ -91,8 +92,8 @@ forward_kiali() {
         log_error "Kiali is not running"
         return 1
     fi
-    log_info "Kiali:      http://localhost:${KIALI_PORT}"
-    kubectl port-forward -n istio-system svc/kiali ${KIALI_PORT}:20001 &
+    log_info "Kiali:      http://localhost:${KIALI_PORT}/kiali/"
+    kubectl port-forward -n "${OBS_NS}" svc/kiali ${KIALI_PORT}:20001 &
     PIDS+=($!)
 }
 
@@ -101,8 +102,8 @@ forward_jaeger() {
         log_error "Jaeger is not running"
         return 1
     fi
-    log_info "Jaeger:     http://localhost:${JAEGER_PORT}"
-    kubectl port-forward -n istio-system svc/tracing ${JAEGER_PORT}:80 &
+    log_info "Jaeger:     http://localhost:${JAEGER_PORT}/jaeger/"
+    kubectl port-forward -n "${OBS_NS}" svc/tracing ${JAEGER_PORT}:80 &
     PIDS+=($!)
 }
 
@@ -111,8 +112,8 @@ forward_loki() {
         log_error "Loki is not running"
         return 1
     fi
-    log_info "Loki:       http://localhost:${LOKI_PORT}"
-    kubectl port-forward -n istio-system svc/loki ${LOKI_PORT}:3100 &
+    log_info "Loki:       http://localhost:${LOKI_PORT}/ready"
+    kubectl port-forward -n "${OBS_NS}" svc/loki ${LOKI_PORT}:3100 &
     PIDS+=($!)
 }
 

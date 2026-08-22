@@ -82,7 +82,7 @@ data:
         log_level: info
         sampler_rate: "1"
         time_field_format: 2006-01-02T15:04:05Z07:00
-      namespace: istio-system
+      namespace: observability
       network_policy:
         enabled: false
       node_selector: {}
@@ -123,8 +123,18 @@ data:
         enabled: true
       istio:
         root_namespace: istio-system
+      prometheus:
+        url: "http://prometheus.observability.svc.cluster.local:9090/"
+      grafana:
+        enabled: true
+        in_cluster_url: "http://grafana.observability.svc.cluster.local:3000/"
+        url: "http://localhost:3000/"
       tracing:
-        enabled: false
+        enabled: true
+        provider: jaeger
+        use_grpc: false
+        in_cluster_url: "http://tracing.observability.svc.cluster.local:80/jaeger"
+        url: "http://localhost:16686/jaeger"
     identity:
       cert_file: ""
       private_key_file: ""
@@ -135,7 +145,8 @@ data:
         ignore:
         - KIA1301
     login_token:
-      signing_key: CHANGEME00000000
+      # Lab-only static key (anonymous auth). Not a production secret.
+      signing_key: kind-istio-kiali-lab-key
     server:
       observability:
         metrics:

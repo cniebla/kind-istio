@@ -6,7 +6,9 @@ Utility scripts for cluster and application management.
 
 | Script | Description |
 |--------|-------------|
-| `init-argocd.sh` | Install ArgoCD and configure repository credentials |
+| `bootstrap.sh` | Idempotent lab bring-up (lean by default; `--with-observability` for the full stack) |
+| `check-versions.sh` | Verify kind/kubectl/istioctl against the README matrix |
+| `init-argocd.sh` | Install Argo CD and apply the root Application |
 | `get-argocd-password.sh` | Retrieve ArgoCD admin password |
 | `port-forward.sh` | Start port forwarding for ArgoCD UI |
 | `observability-ui.sh` | Port-forward all observability UIs (Grafana, Prometheus, etc.) |
@@ -15,9 +17,12 @@ Utility scripts for cluster and application management.
 
 ## init-argocd.sh
 
-Installs ArgoCD and configures access to the private repository.
+Installs Argo CD and applies the root Application. The public HTTPS repo needs no credentials; private forks can pass `--ssh-key` or `--token`.
 
 ```bash
+# Public HTTPS repo (no credentials)
+./init-argocd.sh --skip-credentials
+
 # Interactive mode (prompts for credentials)
 ./init-argocd.sh
 
@@ -78,10 +83,10 @@ Port-forwards all observability UIs for local access.
 | Service | URL | Description |
 |---------|-----|-------------|
 | Grafana | http://localhost:3000 | Dashboards & Loki logs (admin/admin) |
-| Prometheus | http://localhost:9091 | Metrics queries |
-| Kiali | http://localhost:20001 | Service mesh console |
-| Jaeger | http://localhost:16686 | Distributed tracing |
-| Loki | http://localhost:3100 | Log aggregation API |
+| Prometheus | http://localhost:9091 | Metrics queries (UI is `/query`) |
+| Kiali | http://localhost:20001/kiali/ | Service mesh console |
+| Jaeger | http://localhost:16686/jaeger/ | Distributed tracing |
+| Loki | http://localhost:3100/ready | Log aggregation API (use Grafana Explore) |
 
 ## configure-metallb.sh
 
@@ -114,12 +119,14 @@ Validates the entire environment setup.
 
 ### What it tests
 
-1. **Prerequisites**: Docker, Kind, kubectl, istioctl
+1. **Prerequisites**: Podman or Docker, Kind, kubectl, istioctl
 2. **Cluster**: Kind cluster exists, nodes ready
-3. **Istio**: Namespace, Istiod, ingress gateway, installation verification
-4. **ArgoCD**: Namespace, pods, applications, sync status
-5. **Bookinfo**: Namespace, pods with sidecars, services, Istio resources
-6. **HTTP Access** (--full): Productpage access, internal connectivity
+3. **Istio**: Namespace, Istiod, ingress gateway, control plane
+4. **Argo CD**: Namespace, pods, applications, sync status
+5. **MetalLB**: Speaker/controller, IP pool, ingress EXTERNAL-IP
+6. **Bookinfo**: Namespace, pods with sidecars, services, Istio resources
+7. **Observability**: Prometheus, Grafana, Kiali, Jaeger, Loki, Alloy (skipped if not deployed)
+8. **HTTP Access** (`--full`): Productpage via MetalLB / :8888 / :30000, in-mesh details call
 
 ## Making Scripts Executable
 

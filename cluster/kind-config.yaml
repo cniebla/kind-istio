@@ -17,18 +17,18 @@ nodes:
             - name: node-labels
               value: ingress-ready=true
     extraPortMappings:
-      # HTTP traffic for Istio ingress gateway (using 8888 to avoid conflict with Apache)
-      - containerPort: 80
-        hostPort: 8888
-        protocol: TCP
-      # HTTPS traffic for Istio ingress gateway
-      - containerPort: 443
-        hostPort: 8443
-        protocol: TCP
-      # NodePort range for additional services if needed
+      # Host fallbacks when MetalLB IPs are not reachable (macOS). These hit
+      # kube-proxy NodePorts pinned in infrastructure/istio/istio-operator.yaml.
       - containerPort: 30000
         hostPort: 30000
         protocol: TCP
       - containerPort: 30001
         hostPort: 30001
+        protocol: TCP
+      # Optional aliases; same NodePorts as 30000/30001
+      - containerPort: 30000
+        hostPort: 8888
+        protocol: TCP
+      - containerPort: 30001
+        hostPort: 8443
         protocol: TCP

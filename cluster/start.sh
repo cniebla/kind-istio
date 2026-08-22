@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Description: Create and start the Kind cluster for Istio learning
-# Usage: ./start.sh
+# Usage: ./start.sh [--yes]
 
 set -euo pipefail
 
 readonly CLUSTER_NAME="istio-learning"
+YES=false
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 readonly CONFIG_FILE="${SCRIPT_DIR}/kind-config.yaml"
@@ -60,12 +61,37 @@ cluster_exists() {
     kind_cluster_exists "${CLUSTER_NAME}"
 }
 
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --yes|-y)
+                YES=true
+                shift
+                ;;
+            --help)
+                echo "Usage: $0 [--yes]"
+                exit 0
+                ;;
+            *)
+                log_error "Unknown option: $1"
+                exit 1
+                ;;
+        esac
+    done
+}
+
 create_cluster() {
     if cluster_exists; then
         log_warn "Cluster '${CLUSTER_NAME}' already exists."
-        read -p "Do you want to delete and recreate it? (y/N): " -n 1 -r
-        echo
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
+        local reply="N"
+        if [[ "${YES}" == "true" ]]; then
+            reply="y"
+        elif [[ -t 0 ]]; then
+            read -p "Do you want to delete and recreate it? (y/N): " -n 1 -r
+            echo
+            reply="${REPLY}"
+        fi
+        if [[ "${reply}" =~ ^[Yy]$ ]]; then
             log_info "Deleting existing cluster..."
             kind delete cluster --name "${CLUSTER_NAME}"
         else
@@ -103,8 +129,8 @@ show_cluster_info() {
     log_info "Cluster '${CLUSTER_NAME}' is ready!"
     echo ""
     echo "Next steps:"
-    echo "  1. Install Istio: istioctl install -f infrastructure/istio/istio-operator.yaml -y"
-    echo "  2. Initialize ArgoCD: ./scripts/init-argocd.sh"
+    echo "  ./scripts/bootstrap.sh                  # lean profile"
+    echo "  ./scripts/bootstrap.sh --with-observability"
     echo ""
 }
 
@@ -114,6 +140,7 @@ main() {
     echo "========================================"
     echo ""
 
+    parse_args "$@"
     check_prerequisites
     create_cluster
     wait_for_nodes

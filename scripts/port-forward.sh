@@ -34,7 +34,7 @@ usage() {
     echo ""
     echo "Services:"
     echo "  ArgoCD:   https://localhost:8081"
-    echo "  Bookinfo: http://localhost/productpage (via Istio ingress)"
+    echo "  Bookinfo: http://localhost:30000/productpage (Kind NodePort)"
 }
 
 parse_args() {
@@ -88,7 +88,7 @@ forward_all() {
     echo ""
     echo "Services available:"
     echo "  - ArgoCD UI:   https://localhost:8081"
-    echo "  - Bookinfo:    http://localhost/productpage (via Istio ingress on port 80)"
+    echo "  - Bookinfo:    http://localhost:30000/productpage (Kind NodePort; no extra forward)"
     echo ""
     log_warn "Press Ctrl+C to stop all"
     echo ""

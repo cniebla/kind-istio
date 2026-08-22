@@ -65,7 +65,7 @@ Scripts must be executable (`chmod +x`) and include usage comments.
 - `/cluster`: Kind configuration and cluster lifecycle only. No application content.
 - `/infrastructure`: Platform components (Istio, ArgoCD, MetalLB, observability). One subdirectory per component. Installation order is in `infrastructure/README.md`.
 - `/apps`: Application workloads only. Each app owns its Kubernetes and Istio resources. ArgoCD Application manifests live in `/infrastructure/argocd/apps/`.
-- `/scripts`: Helper scripts that span components.
+- `/scripts`: Helper scripts that span components. `bootstrap.sh` is the idempotent bring-up (`--with-observability` for the full stack).
 
 ## Git
 

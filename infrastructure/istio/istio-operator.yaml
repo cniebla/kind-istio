@@ -20,11 +20,15 @@ spec:
       %DURATION% "%REQ(X-FORWARDED-FOR)%" "%REQ(USER-AGENT)%"
       "%REQ(X-REQUEST-ID)%" "%REQ(:AUTHORITY)%" "%UPSTREAM_HOST%"
 
-    # Enable tracing (Zipkin-compatible)
+    # Tracing is the Telemetry API (infrastructure/istio/telemetry.yaml).
+    # Provider address is the observability namespace; spans are dropped
+    # until that stack is installed with --with-observability.
     enableTracing: true
-    defaultConfig:
-      tracing:
-        sampling: 100.0  # 100% sampling for learning
+    extensionProviders:
+      - name: jaeger
+        zipkin:
+          service: zipkin.observability.svc.cluster.local
+          port: 9411
 
     # Outbound traffic policy
     outboundTrafficPolicy:
@@ -62,9 +66,11 @@ spec:
               - name: http2
                 port: 80
                 targetPort: 8080
+                nodePort: 30000  # kind extraPortMappings host 30000
               - name: https
                 port: 443
                 targetPort: 8443
+                nodePort: 30001  # kind extraPortMappings host 30001
 
     # Egress gateway off: not needed for Bookinfo ingress labs; saves RAM on 16GB hosts
     egressGateways:

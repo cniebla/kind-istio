@@ -1,0 +1,31 @@
+# Mesh Telemetry CR (tracing). Istiod itself is installed by istioctl
+# so the injection webhook exists before Bookinfo pods are created.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: istio-telemetry
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: istio-telemetry
+    app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/cniebla/kind-istio.git
+    targetRevision: HEAD
+    path: infrastructure/istio
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+      - SkipDryRunOnMissingResource=true

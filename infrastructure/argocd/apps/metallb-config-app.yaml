@@ -9,6 +9,7 @@ metadata:
   labels:
     app.kubernetes.io/name: metallb-config
     app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "1"
   finalizers:
@@ -34,3 +35,8 @@ spec:
       - ApplyOutOfSyncOnly=true
       # Required until metallb-app CRDs are fully established
       - SkipDryRunOnMissingResource=true
+  ignoreDifferences:
+    - group: metallb.io
+      kind: IPAddressPool
+      jsonPointers:
+        - /spec/addresses

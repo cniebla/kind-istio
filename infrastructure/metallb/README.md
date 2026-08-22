@@ -67,16 +67,7 @@ spec:
 
 ### Istio Ingress Gateway
 
-To switch the Istio ingress gateway from `NodePort` to `LoadBalancer`, update `infrastructure/istio/istio-operator.yaml`:
-
-```yaml
-ingressGateways:
-  - name: istio-ingressgateway
-    k8s:
-      service:
-        type: LoadBalancer  # Change from NodePort
-        # Remove the nodePort fields
-```
+The gateway is already `type: LoadBalancer`. MetalLB assigns `172.18.255.200` on a default kind network. Kind also pins NodePorts `30000`/`30001` so `http://localhost:30000/productpage` works when the MetalLB IP is not on the host (macOS).
 
 Then reinstall Istio: `istioctl install -f infrastructure/istio/istio-operator.yaml -y`
 

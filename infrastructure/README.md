@@ -13,9 +13,13 @@ Platform-level components that provide the foundation for application workloads.
 
 ## Installation Order
 
-1. **Istio** - Install first (provides ingress gateway and service mesh)
-2. **ArgoCD** - Install second (manages application deployments)
-3. **MetalLB** - Deployed automatically via ArgoCD; run `./scripts/configure-metallb.sh` to set the IP pool
+Use `./scripts/bootstrap.sh` (add `--with-observability` on 32 GB hosts).
+
+1. **Kind** — `./cluster/start.sh`
+2. **Istio** — `istioctl` (webhook must exist before Bookinfo pods)
+3. **Argo CD** — App of Apps (MetalLB, Bookinfo, mesh Telemetry)
+4. **MetalLB pool** — `./scripts/configure-metallb.sh` after the speaker is up
+5. **Observability** — only if `--with-observability` (namespace `observability`)
 
 ## Istio
 
@@ -66,7 +70,8 @@ See [observability/README.md](observability/README.md) for details.
 
 | Namespace | Purpose |
 |-----------|---------|
-| `istio-system` | Istio control plane and observability components |
-| `argocd` | ArgoCD server and controllers |
-| `metallb-system` | MetalLB controller and speaker |
-| `bookinfo` | Demo application (Istio sidecar injection enabled) |
+| `istio-system` | Istio control plane (istiod, ingress gateway) |
+| `argocd` | Argo CD server and controllers |
+| `metallb-system` | MetalLB controller and speaker (L2, no FRR-K8s) |
+| `bookinfo` | Demo app (sidecar injection, STRICT mTLS) |
+| `observability` | Optional Prometheus/Grafana/Kiali/Jaeger/Loki/Alloy |

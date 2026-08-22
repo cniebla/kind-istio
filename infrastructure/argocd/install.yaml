@@ -6,8 +6,10 @@
 # Version: v3.5.0
 # Source: https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
 #
-# For manual installation:
-#   kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
+# For manual installation (server-side apply: ApplicationSet CRD is too large
+# for kubectl last-applied-configuration annotations):
+#   kubectl apply --server-side --force-conflicts -n argocd \
+#     -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
 #
 # This approach ensures we always use the official, tested manifest
 # rather than maintaining a local copy that could become outdated.

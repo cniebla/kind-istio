@@ -44,8 +44,9 @@ The `init-argocd.sh` script:
 # Create namespace
 kubectl apply -f infrastructure/argocd/namespace.yaml
 
-# Install ArgoCD
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
+# Install ArgoCD (server-side apply: ApplicationSet CRD exceeds kubectl annotation size)
+kubectl apply --server-side --force-conflicts -n argocd \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
 
 # Wait for pods
 kubectl wait --for=condition=Ready pods --all -n argocd --timeout=300s
@@ -53,7 +54,7 @@ kubectl wait --for=condition=Ready pods --all -n argocd --timeout=300s
 
 ## Repository Authentication
 
-This repository is public on HTTPS — ArgoCD can sync without credentials. Select **"Skip"** at the credentials prompt in `init-argocd.sh`.
+This repository is public on HTTPS — ArgoCD can sync without credentials. Use `./scripts/init-argocd.sh --skip-credentials`, or select **"Skip"** at the interactive prompt.
 
 Credentials are only needed if you switch to a private fork or SSH-based access.
 

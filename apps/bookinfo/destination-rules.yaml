@@ -12,6 +12,8 @@ metadata:
 spec:
   host: productpage
   trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
     connectionPool:
       tcp:
         maxConnections: 100
@@ -33,6 +35,8 @@ metadata:
 spec:
   host: reviews
   trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
     connectionPool:
       tcp:
         maxConnections: 100
@@ -60,6 +64,8 @@ metadata:
 spec:
   host: ratings
   trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
     connectionPool:
       tcp:
         maxConnections: 100
@@ -81,6 +87,8 @@ metadata:
 spec:
   host: details
   trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
     connectionPool:
       tcp:
         maxConnections: 100

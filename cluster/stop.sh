@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Description: Stop and delete the Kind cluster
-# Usage: ./stop.sh
+# Usage: ./stop.sh [--yes]
 
 set -euo pipefail
 
 readonly CLUSTER_NAME="istio-learning"
+YES=false
 
 # Colors for output
 RED='\033[0;31m'
@@ -71,13 +72,38 @@ cleanup_kind_network() {
     fi
 }
 
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --yes|-y)
+                YES=true
+                shift
+                ;;
+            --help)
+                echo "Usage: $0 [--yes]"
+                exit 0
+                ;;
+            *)
+                log_error "Unknown option: $1"
+                exit 1
+                ;;
+        esac
+    done
+}
+
 main() {
     echo "========================================"
     echo "  Kind Cluster Cleanup"
     echo "========================================"
     echo ""
 
-    if cluster_exists; then
+    parse_args "$@"
+
+    if cluster_exists && [[ "${YES}" != "true" ]]; then
+        if [[ ! -t 0 ]]; then
+            log_error "Refusing to delete without --yes in non-interactive mode"
+            exit 1
+        fi
         read -p "Are you sure you want to delete cluster '${CLUSTER_NAME}'? (y/N): " -n 1 -r
         echo
         if [[ ! $REPLY =~ ^[Yy]$ ]]; then

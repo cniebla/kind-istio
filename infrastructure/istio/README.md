@@ -43,10 +43,11 @@ After installation, you should see:
 
 ```
 NAME                                    READY   STATUS
-istio-egressgateway-xxxxxxxxx-xxxxx     1/1     Running
 istio-ingressgateway-xxxxxxxxx-xxxxx    1/1     Running
 istiod-xxxxxxxxx-xxxxx                  1/1     Running
 ```
+
+The egress gateway is disabled in `istio-operator.yaml` to save RAM.
 
 ## Profile: Demo
 
@@ -56,7 +57,7 @@ Using the `demo` profile optimized for learning:
 |-----------|---------|-----------------|
 | Istiod | Control plane | 500m CPU, 512Mi memory |
 | Ingress Gateway | External traffic entry | 500m CPU, 256Mi memory |
-| Egress Gateway | External traffic exit | 200m CPU, 256Mi memory |
+| Egress Gateway | Disabled (not needed for Bookinfo labs) | — |
 | Sidecar Proxy | Per-pod proxy | 200m CPU, 256Mi memory |
 
 ### Features Enabled
@@ -92,11 +93,14 @@ kubectl get svc istio-ingressgateway -n istio-system
 
 Traffic flow: `client -> MetalLB IP (L2 ARP) -> IngressGateway pod -> service mesh`
 
-**macOS note**: The MetalLB IP lives on the Docker bridge network inside the Linux VM. It is reachable from within kind containers but not directly from the macOS host. Use `kubectl port-forward` for local browser access:
+HTTP NodePort is pinned to `30000` (HTTPS `30001`) so Kind extraPortMappings work:
 
 ```bash
-kubectl port-forward svc/istio-ingressgateway -n istio-system 8888:80
-# Then open: http://localhost:8888/productpage
+# Linux: MetalLB IP
+curl http://$(kubectl get svc istio-ingressgateway -n istio-system -o jsonpath='{.status.loadBalancer.ingress[0].ip}')/productpage
+
+# Host mapping (macOS or Linux)
+curl http://localhost:30000/productpage
 ```
 
 ## Configuration Details

@@ -27,7 +27,7 @@ Default is a **16 GB lean profile** (this Mac mini / a ~4 GiB Podman VM):
 - One Kind control-plane node (no worker)
 - Istio `demo` profile with the egress gateway disabled
 - Argo CD + Bookinfo + MetalLB
-- Do **not** auto-deploy observability (Prometheus/Grafana/Kiali/Jaeger/Loki/Alloy). That stack is ~3.5 GiB and lives in `infrastructure/argocd/optional/`.
+- Do **not** auto-deploy observability (Prometheus/Grafana/Kiali/Jaeger/Loki/Alloy). That stack is ~3.5 GiB and lives in `infrastructure/argocd/optional/`. Enable it only with `./scripts/bootstrap.sh --with-observability`. Host RAM is a hint, never an auto-select.
 
 On a 32 GB host, add a Kind worker if you want, give the Podman/Docker VM ~8–12 GiB, and apply the optional observability Application.
 
@@ -35,15 +35,14 @@ Rough memory (lean): Kind node ~1.5 GB, Istio (no egress) ~1.5 GB, Argo CD ~0.5 
 
 On macOS, MetalLB IPs live on the Docker/Podman Linux VM bridge. They are
 reachable from Kind nodes, not from the macOS host. Use `kubectl port-forward`
-or the Kind host port mappings (`8888→80`, `8443→443`) for browser access.
+or the Kind host port mappings (`30000`/`8888` → NodePort 30000) for browser
+access. On Linux, the MetalLB IP is reachable from the host.
 
 ## Bring-up order
 
-1. `./cluster/start.sh` — Kind cluster
-2. `istioctl install -f infrastructure/istio/istio-operator.yaml -y` — Istio
-3. `./scripts/init-argocd.sh` — Argo CD; choose **Skip** on the public HTTPS repo
-4. `./scripts/configure-metallb.sh` — after Argo CD syncs MetalLB
-5. Argo CD auto-syncs Bookinfo and the observability stack
+1. `./scripts/bootstrap.sh` — lean profile (Kind, Istio, Argo CD, MetalLB, Bookinfo)
+2. Add `--with-observability` on 32 GB hosts when you want the full stack
+3. Tear down with `./cluster/stop.sh --yes`
 
 Tear down with `./cluster/stop.sh`.
 

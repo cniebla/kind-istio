@@ -1,0 +1,14 @@
+# STRICT mTLS for Bookinfo workloads. Ingress in istio-system stays
+# PERMISSIVE (mesh default) and still uses ISTIO_MUTUAL to these pods.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: bookinfo
+  labels:
+    app.kubernetes.io/name: bookinfo
+    app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
+spec:
+  mtls:
+    mode: STRICT

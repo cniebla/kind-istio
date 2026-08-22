@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Description: Install and initialize ArgoCD with repository credentials
-# Usage: ./init-argocd.sh [--ssh-key <path>] [--token <github-token>]
+# Usage: ./init-argocd.sh [--ssh-key <path>] [--token <github-token>] [--skip-credentials] [--with-observability]
 
 set -euo pipefail
 
@@ -21,6 +21,8 @@ NC='\033[0m' # No Color
 # Arguments
 SSH_KEY_PATH=""
 GITHUB_TOKEN=""
+SKIP_CREDENTIALS=false
+WITH_OBSERVABILITY=false
 
 log_info() {
     echo -e "${GREEN}[INFO]${NC} $1"
@@ -42,11 +44,14 @@ usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --ssh-key <path>    Path to SSH private key for GitHub"
-    echo "  --token <token>     GitHub Personal Access Token"
-    echo "  --help              Show this help message"
+    echo "  --ssh-key <path>         Path to SSH private key for GitHub"
+    echo "  --token <token>          GitHub Personal Access Token"
+    echo "  --skip-credentials       Skip repo credentials (public HTTPS repo)"
+    echo "  --with-observability     Apply the optional observability Application"
+    echo "  --help                   Show this help message"
     echo ""
-    echo "If no credentials are provided, the script will prompt interactively."
+    echo "If no credentials are provided, the script prompts interactively."
+    echo "Non-interactive runs (no TTY) skip credentials unless --ssh-key or --token is set."
 }
 
 parse_args() {
@@ -59,6 +64,14 @@ parse_args() {
             --token)
                 GITHUB_TOKEN="$2"
                 shift 2
+                ;;
+            --skip-credentials)
+                SKIP_CREDENTIALS=true
+                shift
+                ;;
+            --with-observability)
+                WITH_OBSERVABILITY=true
+                shift
                 ;;
             --help)
                 usage
@@ -96,9 +109,10 @@ install_argocd() {
     # Create namespace
     kubectl apply -f "${PROJECT_DIR}/infrastructure/argocd/namespace.yaml"
 
-    # Install ArgoCD
+    # Install ArgoCD. Server-side apply is required: the ApplicationSet CRD
+    # annotations exceed kubectl's last-applied-configuration size limit.
     log_info "Downloading and applying ArgoCD manifest..."
-    kubectl apply -n argocd -f "${ARGOCD_MANIFEST}"
+    kubectl apply --server-side --force-conflicts -n argocd -f "${ARGOCD_MANIFEST}"
 
     # Apply install info configmap
     kubectl apply -f "${PROJECT_DIR}/infrastructure/argocd/install.yaml"
@@ -248,11 +262,23 @@ main() {
         configure_repo_ssh "${SSH_KEY_PATH}"
     elif [[ -n "${GITHUB_TOKEN}" ]]; then
         configure_repo_token "${GITHUB_TOKEN}"
+    elif [[ "${SKIP_CREDENTIALS}" == "true" ]] || [[ ! -t 0 ]]; then
+        log_warn "Skipping credential configuration (public HTTPS repo)"
+        log_warn "Private forks can re-run with --ssh-key or --token"
     else
         prompt_credentials
     fi
 
     apply_root_application
+
+    if [[ "${WITH_OBSERVABILITY}" == "true" ]]; then
+        log_step "Applying optional observability Application..."
+        kubectl apply -f "${PROJECT_DIR}/infrastructure/argocd/optional/observability-app.yaml"
+        log_info "Observability Application created (syncs from Git HEAD)"
+    else
+        log_info "Lean profile: observability not installed (pass --with-observability)"
+    fi
+
     show_access_info
 }
 

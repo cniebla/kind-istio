@@ -60,7 +60,9 @@ Istio's sample polyglot microservices application for demonstrating service mesh
 | `bookinfo.yaml` | All deployments, services, and service accounts |
 | `gateway.yaml` | Istio Gateway for external access |
 | `virtualservice.yaml` | VirtualServices for traffic routing |
-| `destination-rules.yaml` | DestinationRules defining version subsets |
+| `destination-rules.yaml` | DestinationRules (subsets + ISTIO_MUTUAL) |
+| `peer-authentication.yaml` | STRICT mTLS in the bookinfo namespace |
+| `overlays/reviews-90-10/` | Optional 90/10 canary of reviews v1/v2 |
 
 ## Deployment
 

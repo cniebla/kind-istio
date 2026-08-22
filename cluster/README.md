@@ -6,7 +6,7 @@ Kind cluster configuration and lifecycle management scripts.
 
 | File | Description |
 |------|-------------|
-| `kind-config.yaml` | Kind cluster configuration (1 control-plane, 1 worker) |
+| `kind-config.yaml` | Kind cluster configuration (1 control-plane; add a worker on 32GB hosts) |
 | `start.sh` | Create and start the cluster |
 | `stop.sh` | Delete the cluster |
 | `status.sh` | Show cluster status and node info |
@@ -37,8 +37,8 @@ The control-plane node has host port mappings for direct container access:
 
 | Host Port | Container Port | Purpose |
 |-----------|----------------|---------|
-| 8888 | 80 | HTTP (fallback if MetalLB IP is unreachable from host) |
-| 8443 | 443 | HTTPS (fallback) |
+| 30000 / 8888 | 30000 | HTTP NodePort of `istio-ingressgateway` |
+| 30001 / 8443 | 30001 | HTTPS NodePort of `istio-ingressgateway` |
 
 **Note**: The Istio ingress gateway uses `type: LoadBalancer`. MetalLB assigns it an IP from the Docker bridge network (e.g. `172.18.255.200`). That IP is reachable from inside the cluster and from within kind containers, but not directly from the macOS host. Use `kubectl port-forward` for host access.
 

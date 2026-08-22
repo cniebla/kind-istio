@@ -17,41 +17,26 @@ Confirm these are on `PATH` and match the version matrix in `README.md`:
 ## Create or replace the cluster
 
 ```bash
-./cluster/start.sh
+./scripts/check-versions.sh
+./scripts/bootstrap.sh                          # lean (default)
+./scripts/bootstrap.sh --with-observability     # full stack
+./scripts/bootstrap.sh --recreate --with-observability
 ```
 
-The script is interactive if `istio-learning` already exists. To force a clean
-cluster, delete first with `./cluster/stop.sh`.
+`./cluster/start.sh` is interactive if `istio-learning` already exists. Use
+`--yes` or `./cluster/stop.sh --yes` for non-interactive delete.
 
-## Install the platform (order matters)
+Observability is **never** auto-enabled from RAM. Host/VM memory is printed as
+a hint only.
 
-```bash
-istioctl install -f infrastructure/istio/istio-operator.yaml -y
-istioctl proxy-status
-kubectl get pods -n istio-system
-```
-
-Then initialize Argo CD. This repository is public HTTPS — choose **Skip** at
-the credentials prompt unless the user is using a private fork:
-
-```bash
-./scripts/init-argocd.sh
-```
-
-Wait until Argo CD applications exist and MetalLB pods are running, then:
-
-```bash
-./scripts/configure-metallb.sh
-kubectl get svc istio-ingressgateway -n istio-system
-```
-
-Argo CD syncs MetalLB, Bookinfo, and observability from `HEAD` of
+Argo CD syncs MetalLB, Bookinfo, and mesh Telemetry from `HEAD` of
 `https://github.com/cniebla/kind-istio.git`. Local uncommitted changes are not
-visible to Argo CD until they are pushed.
+visible to Argo CD until they are pushed. The optional observability Application
+is applied only with `--with-observability`.
 
 ## Access
 
-- Bookinfo (macOS host): `kubectl port-forward svc/istio-ingressgateway -n istio-system 8888:80` then http://localhost:8888/productpage
+- Bookinfo: http://localhost:30000/productpage (Kind NodePort mapping), or the MetalLB IP on Linux
 - Argo CD UI: `./scripts/port-forward.sh` then https://localhost:8081
 - Admin password: `./scripts/get-argocd-password.sh`
 - Observability UIs: `./scripts/observability-ui.sh`
@@ -59,7 +44,7 @@ visible to Argo CD until they are pushed.
 ## Tear down
 
 ```bash
-./cluster/stop.sh
+./cluster/stop.sh --yes
 ```
 
 ## After bring-up

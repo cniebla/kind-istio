@@ -36,7 +36,7 @@ data:
         addresses: ""
       enabled: false
     common:
-      compactor_grpc_address: 'loki.istio-system.svc.cluster.local:9095'
+      compactor_grpc_address: 'loki.observability.svc.cluster.local:9095'
       path_prefix: /var/loki
       replication_factor: 1
       storage:

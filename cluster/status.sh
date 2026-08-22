@@ -85,12 +85,11 @@ show_status() {
     fi
 
     section "Port Mappings"
-    echo "Host Port 8888 -> container 80  (Istio Ingress Gateway HTTP fallback)"
-    echo "Host Port 8443 -> container 443 (Istio Ingress Gateway HTTPS fallback)"
-    echo "Host Port 30000-30001 -> NodePort services"
+    echo "Host Port 30000 / 8888 -> NodePort 30000 (Istio Ingress Gateway HTTP)"
+    echo "Host Port 30001 / 8443 -> NodePort 30001 (Istio Ingress Gateway HTTPS)"
 
     section "Quick Access"
-    echo "Bookinfo:  http://localhost:8888/productpage (port-forward or Kind mapping)"
+    echo "Bookinfo:  http://localhost:30000/productpage (Kind NodePort mapping)"
     echo "Argo CD:   https://localhost:8081 (requires ./scripts/port-forward.sh)"
     echo ""
 }

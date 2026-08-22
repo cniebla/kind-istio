@@ -1,11 +1,28 @@
 # Shared container-runtime detection for Kind scripts.
-# Prefers a working Podman engine, then Docker. No compose required.
+# Prefers Podman 6+ (documented lab runtime), then Docker. Older Podman is a
+# last resort so hosts with only Podman 4.x still work.
+
+_podman_major_version() {
+    local version
+    version="$(podman version --format '{{.Client.Version}}' 2>/dev/null || true)"
+    echo "${version%%.*}"
+}
 
 detect_container_runtime() {
+    local podman_major=""
+    local podman_ready=false
+
     if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
+        podman_ready=true
+        podman_major="$(_podman_major_version)"
+    fi
+
+    if [[ "${podman_ready}" == "true" ]] && [[ "${podman_major}" =~ ^[0-9]+$ ]] && (( podman_major >= 6 )); then
         CONTAINER_RUNTIME="podman"
     elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
         CONTAINER_RUNTIME="docker"
+    elif [[ "${podman_ready}" == "true" ]]; then
+        CONTAINER_RUNTIME="podman"
     else
         CONTAINER_RUNTIME=""
         return 1

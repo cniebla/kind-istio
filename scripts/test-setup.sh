@@ -22,6 +22,7 @@ NC='\033[0m' # No Color
 PASSED=0
 FAILED=0
 SKIPPED=0
+WARNED=0
 
 FULL_TEST=false
 
@@ -59,6 +60,11 @@ test_skip() {
     ((SKIPPED++))
 }
 
+test_warn() {
+    echo -e "  ${YELLOW}!${NC} $1"
+    ((WARNED++))
+}
+
 usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
@@ -91,16 +97,18 @@ parse_args() {
 test_prerequisites() {
     log_section "Prerequisites"
 
-    if command -v podman &> /dev/null && podman info &> /dev/null; then
-        test_pass "Podman running: $(podman version --format '{{.Client.Version}}' 2>/dev/null || echo ok)"
-    elif command -v docker &> /dev/null && docker info &> /dev/null; then
-        test_pass "Docker running: $(docker --version | head -1)"
+    if detect_container_runtime; then
+        if [[ "${CONTAINER_RUNTIME}" == "podman" ]]; then
+            test_pass "Podman running: $(podman version --format '{{.Client.Version}}' 2>/dev/null || echo ok)"
+        else
+            test_pass "Docker running: $(docker --version | head -1)"
+        fi
     elif command -v podman &> /dev/null; then
-        test_fail "Podman installed but machine is not running (podman machine start)"
+        test_fail "Podman installed but engine is not running (podman machine start)"
     elif command -v docker &> /dev/null; then
         test_fail "Docker CLI present but daemon is not running"
     else
-        test_fail "No container engine (install Podman or Docker; compose is not required)"
+        test_fail "No container engine (install Podman 6+ or Docker; compose is not required)"
     fi
 
     if command -v kind &> /dev/null; then
@@ -292,6 +300,23 @@ test_bookinfo() {
     else
         test_fail "Missing DestinationRules (${dest_rules}/4)"
     fi
+
+    if kubectl get peerauthentication default -n bookinfo &> /dev/null; then
+        test_pass "Bookinfo PeerAuthentication exists"
+    else
+        test_fail "Bookinfo PeerAuthentication not found"
+    fi
+}
+
+productpage_urls() {
+    local ip=""
+    ip="$(kubectl get svc istio-ingressgateway -n istio-system \
+        -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
+    if [[ -n "${ip}" ]]; then
+        echo "http://${ip}/productpage"
+    fi
+    echo "http://127.0.0.1:8888/productpage"
+    echo "http://127.0.0.1:30000/productpage"
 }
 
 # Test: HTTP Access (full test only)
@@ -302,23 +327,111 @@ test_http_access() {
 
     log_section "HTTP Access Tests"
 
-    # Test productpage
-    local http_code
-    http_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 http://localhost:30000/productpage 2>/dev/null || echo "000")
+    local http_code="000"
+    local url=""
+    local success_url=""
 
-    if [[ "${http_code}" == "200" ]]; then
-        test_pass "Productpage accessible (HTTP ${http_code})"
+    while IFS= read -r url; do
+        [[ -z "${url}" ]] && continue
+        http_code="$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "${url}" 2>/dev/null || echo "000")"
+        if [[ "${http_code}" == "200" ]]; then
+            success_url="${url}"
+            break
+        fi
+    done < <(productpage_urls)
+
+    if [[ -n "${success_url}" ]]; then
+        test_pass "Productpage accessible at ${success_url} (HTTP ${http_code})"
     else
-        test_fail "Productpage not accessible (HTTP ${http_code})"
-        log_info "Make sure Istio ingress gateway is properly configured"
+        test_fail "Productpage not accessible (last HTTP ${http_code})"
+        log_info "Tried MetalLB IP, localhost:8888, and localhost:30000"
+        log_info "On Linux, run ./scripts/configure-metallb.sh if EXTERNAL-IP is <pending>"
     fi
 
-    # Test internal connectivity via istio-proxy sidecar
-    if kubectl exec -n bookinfo deploy/productpage-v1 -c istio-proxy -- \
-        curl -s --max-time 5 http://details:9080/details/0 &> /dev/null; then
-        test_pass "Internal service connectivity works"
+    # App container → sidecar → mTLS → details. Do not curl from istio-proxy;
+    # that bypasses outbound interception and fails under STRICT mTLS.
+    if kubectl exec -n bookinfo deploy/productpage-v1 -c productpage -- \
+        python -c 'import urllib.request; urllib.request.urlopen("http://details:9080/details/0", timeout=5).read()' \
+        &> /dev/null; then
+        test_pass "Internal service connectivity works (mTLS)"
     else
         test_fail "Internal service connectivity failed"
+    fi
+}
+
+# Test: MetalLB
+test_metallb() {
+    log_section "MetalLB"
+
+    if ! kubectl get namespace metallb-system &> /dev/null; then
+        test_skip "metallb-system namespace does not exist"
+        return 0
+    fi
+
+    test_pass "metallb-system namespace exists"
+
+    local metallb_ready
+    metallb_ready=$(kubectl get pods -n metallb-system --no-headers 2>/dev/null | grep -c "Running" || echo "0")
+    if [[ "${metallb_ready}" -ge 2 ]]; then
+        test_pass "MetalLB pods running (${metallb_ready} pods)"
+    else
+        test_fail "MetalLB pods not ready (${metallb_ready} running)"
+    fi
+
+    if kubectl get ipaddresspool kind-pool -n metallb-system &> /dev/null; then
+        test_pass "IPAddressPool kind-pool exists"
+    else
+        test_fail "IPAddressPool kind-pool not found"
+        log_info "Run: ./scripts/configure-metallb.sh"
+    fi
+
+    local gw_ip
+    gw_ip="$(kubectl get svc istio-ingressgateway -n istio-system \
+        -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
+    if [[ -n "${gw_ip}" ]]; then
+        test_pass "Ingress gateway EXTERNAL-IP is ${gw_ip}"
+    else
+        test_fail "Ingress gateway EXTERNAL-IP is pending"
+        log_info "Run: ./scripts/configure-metallb.sh"
+    fi
+}
+
+# Test: Observability (optional stack)
+test_observability() {
+    log_section "Observability"
+
+    if ! kubectl get namespace observability &> /dev/null; then
+        test_skip "Observability stack not deployed"
+        return 0
+    fi
+
+    test_pass "observability namespace exists"
+
+    local component
+    for component in prometheus grafana kiali jaeger; do
+        if kubectl get deploy "${component}" -n observability -o jsonpath='{.status.availableReplicas}' 2>/dev/null | grep -q '[1-9]'; then
+            test_pass "${component} is available"
+        else
+            test_fail "${component} is not available"
+        fi
+    done
+
+    if kubectl get statefulset loki -n observability -o jsonpath='{.status.readyReplicas}' 2>/dev/null | grep -q '[1-9]'; then
+        test_pass "loki is available"
+    else
+        test_fail "loki is not available"
+    fi
+
+    if kubectl get ds alloy -n observability &> /dev/null; then
+        local alloy_ready
+        alloy_ready=$(kubectl get ds alloy -n observability -o jsonpath='{.status.numberReady}' 2>/dev/null || echo "0")
+        if [[ "${alloy_ready}" -ge 1 ]]; then
+            test_pass "Alloy DaemonSet ready (${alloy_ready} node(s))"
+        else
+            test_fail "Alloy DaemonSet is not ready"
+        fi
+    else
+        test_fail "Alloy DaemonSet not found"
     fi
 }
 
@@ -332,6 +445,7 @@ show_summary() {
     echo -e "  ${GREEN}Passed:${NC}  ${PASSED}"
     echo -e "  ${RED}Failed:${NC}  ${FAILED}"
     echo -e "  ${YELLOW}Skipped:${NC} ${SKIPPED}"
+    echo -e "  ${YELLOW}Warnings:${NC} ${WARNED}"
     echo -e "  Total:   ${total}"
     echo ""
 
@@ -339,7 +453,7 @@ show_summary() {
         echo -e "${GREEN}All tests passed!${NC}"
         echo ""
         echo "Your environment is ready. Access:"
-        echo "  - Bookinfo: http://localhost:30000/productpage"
+        echo "  - Bookinfo: MetalLB EXTERNAL-IP/productpage (Linux) or http://localhost:30000/productpage"
         echo "  - ArgoCD:   https://localhost:8081 (run ./scripts/port-forward.sh)"
     else
         echo -e "${RED}Some tests failed.${NC}"
@@ -361,7 +475,9 @@ main() {
     test_cluster || true
     test_istio || true
     test_argocd || true
+    test_metallb || true
     test_bookinfo || true
+    test_observability || true
     test_http_access || true
 
     show_summary

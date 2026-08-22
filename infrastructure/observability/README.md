@@ -1,6 +1,9 @@
 # Observability Stack
 
-Resource-constrained observability addons for the Istio learning environment.
+Resource-constrained observability addons. **Opt-in**: not part of the App of Apps.
+Install with `./scripts/bootstrap.sh --with-observability`. Runs in namespace
+`observability` (`istio-injection: disabled`). Jaeger uses emptyDir (traces last
+the pod lifetime). Grafana `admin`/`admin` and anonymous Admin are lab-only.
 
 ## Components
 
@@ -39,11 +42,11 @@ Or forward individual services:
 
 | Service | URL | Credentials |
 |---------|-----|-------------|
-| Grafana | http://localhost:3000 | admin/admin |
-| Prometheus | http://localhost:9091 | N/A |
-| Kiali | http://localhost:20001 | N/A |
-| Jaeger | http://localhost:16686 | N/A |
-| Loki | http://localhost:3100 | N/A |
+| Grafana | http://localhost:3000 | admin/admin (anonymous Admin is also enabled) |
+| Prometheus | http://localhost:9091 | N/A (Prometheus 3 UI is `/query`) |
+| Kiali | http://localhost:20001/kiali/ | N/A (anonymous) |
+| Jaeger | http://localhost:16686/jaeger/ | N/A (Jaeger 2 `base_path` is `/jaeger`) |
+| Loki | http://localhost:3100/ready | N/A (API only; query logs in Grafana Explore) |
 
 ## Grafana Dashboards
 

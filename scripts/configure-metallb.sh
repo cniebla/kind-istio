@@ -152,9 +152,6 @@ main() {
     echo "Verify LoadBalancer services:"
     echo "  kubectl get svc --all-namespaces | grep LoadBalancer"
     echo ""
-    echo "To use LoadBalancer on the Istio ingress gateway, update"
-    echo "  infrastructure/istio/istio-operator.yaml: service.type: LoadBalancer"
-    echo ""
 }
 
 main "$@"

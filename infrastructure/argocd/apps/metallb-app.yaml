@@ -9,6 +9,7 @@ metadata:
   labels:
     app.kubernetes.io/name: metallb
     app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "0"
   finalizers:
@@ -20,6 +21,15 @@ spec:
     chart: metallb
     repoURL: https://metallb.github.io/metallb
     targetRevision: 0.16.1
+    helm:
+      values: |
+        # L2 ARP only. Chart 0.16 defaults to FRR-K8s (BGP), which pulls extra
+        # images and ~5 containers this lab does not need.
+        frrk8s:
+          enabled: false
+        speaker:
+          frr:
+            enabled: false
 
   destination:
     server: https://kubernetes.default.svc
