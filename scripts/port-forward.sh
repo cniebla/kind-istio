@@ -1,50 +1,41 @@
 #!/usr/bin/env bash
-# Description: Start port forwarding for ArgoCD UI and optionally Bookinfo
-# Usage: ./port-forward.sh [--all]
+# Description: Start port forwarding for the Argo CD UI
+# Usage: ./port-forward.sh [--port <local-port>]
 
 set -euo pipefail
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
 
-FORWARD_ALL=false
-
-log_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
-}
-
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
-}
+LOCAL_PORT=8081
 
 usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
+    echo "Port-forwards the Argo CD UI (svc/argocd-server) on context '${KUBE_CONTEXT}'."
+    echo ""
     echo "Options:"
-    echo "  --all     Forward all services (ArgoCD + Bookinfo)"
-    echo "  --help    Show this help message"
+    echo "  --port <port>   Local port to bind (default: ${LOCAL_PORT})"
+    echo "  --help, -h      Show this help message"
     echo ""
     echo "Services:"
-    echo "  ArgoCD:   https://localhost:8081"
-    echo "  Bookinfo: http://localhost:30000/productpage (Kind NodePort)"
+    echo "  Argo CD:   https://localhost:${LOCAL_PORT}"
+    echo "  Bookinfo:  http://localhost:30000/productpage (Kind NodePort; no port-forward needed)"
 }
 
 parse_args() {
     while [[ $# -gt 0 ]]; do
         case $1 in
-            --all)
-                FORWARD_ALL=true
-                shift
+            --port)
+                if [[ $# -lt 2 || ! "$2" =~ ^[0-9]+$ ]]; then
+                    log_error "--port requires a numeric port"
+                    exit 1
+                fi
+                LOCAL_PORT="$2"
+                shift 2
                 ;;
-            --help)
+            --help|-h)
                 usage
                 exit 0
                 ;;
@@ -57,66 +48,52 @@ parse_args() {
     done
 }
 
-check_namespace() {
-    local ns="$1"
-    kubectl get namespace "${ns}" &> /dev/null
+check_port_available() {
+    local port="$1"
+    if command -v lsof >/dev/null 2>&1; then
+        if lsof -iTCP:"${port}" -sTCP:LISTEN -P -n >/dev/null 2>&1; then
+            log_error "Local port ${port} is already in use"
+            return 1
+        fi
+    elif command -v ss >/dev/null 2>&1; then
+        if ss -tln 2>/dev/null | grep -qE "[:.]${port}[[:space:]]"; then
+            log_error "Local port ${port} is already in use"
+            return 1
+        fi
+    fi
+    return 0
 }
 
 forward_argocd() {
-    if ! check_namespace "argocd"; then
-        log_error "ArgoCD namespace not found"
+    require_kind_context
+
+    if ! kctl get namespace argocd &> /dev/null; then
+        log_error "Argo CD namespace not found in context '${KUBE_CONTEXT}'"
         log_error "Run ./scripts/init-argocd.sh first"
         return 1
     fi
 
-    log_info "Starting ArgoCD port-forward..."
-    log_info "ArgoCD UI: https://localhost:8081"
+    check_port_available "${LOCAL_PORT}"
+
+    log_info "Starting Argo CD port-forward (${KUBE_CONTEXT})..."
+    log_info "Argo CD UI: https://localhost:${LOCAL_PORT}"
+    echo "  Bookinfo:   http://localhost:30000/productpage (Kind NodePort)"
     echo ""
     log_warn "Press Ctrl+C to stop"
     echo ""
 
-    kubectl port-forward svc/argocd-server -n argocd 8081:443
-}
-
-forward_all() {
-    if ! check_namespace "argocd"; then
-        log_error "ArgoCD namespace not found"
-        return 1
-    fi
-
-    log_info "Starting port-forwards..."
-    echo ""
-    echo "Services available:"
-    echo "  - ArgoCD UI:   https://localhost:8081"
-    echo "  - Bookinfo:    http://localhost:30000/productpage (Kind NodePort; no extra forward)"
-    echo ""
-    log_warn "Press Ctrl+C to stop all"
-    echo ""
-
-    # Start ArgoCD port-forward in background
-    kubectl port-forward svc/argocd-server -n argocd 8081:443 &
-    local argocd_pid=$!
-
-    # Trap to cleanup on exit
-    trap "kill ${argocd_pid} 2>/dev/null || true" EXIT
-
-    # Wait for user interrupt
-    wait ${argocd_pid}
+    kctl port-forward svc/argocd-server -n argocd "${LOCAL_PORT}:443"
 }
 
 main() {
+    parse_args "$@"
+
     echo "========================================"
-    echo "  Port Forwarding"
+    echo "  Argo CD Port Forwarding"
     echo "========================================"
     echo ""
 
-    parse_args "$@"
-
-    if [[ "${FORWARD_ALL}" == "true" ]]; then
-        forward_all
-    else
-        forward_argocd
-    fi
+    forward_argocd
 }
 
 main "$@"

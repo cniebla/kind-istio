@@ -1,44 +1,73 @@
 #!/usr/bin/env bash
-# Description: Retrieve the ArgoCD initial admin password
-# Usage: ./get-argocd-password.sh
+# Description: Retrieve the Argo CD initial admin password
+# Usage: ./get-argocd-password.sh [--raw]
 
 set -euo pipefail
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-NC='\033[0m' # No Color
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
 
-log_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
+RAW=false
+
+usage() {
+    echo "Usage: $0 [OPTIONS]"
+    echo ""
+    echo "Options:"
+    echo "  --raw       Print only the decoded password (for scripts / subshells)"
+    echo "  --help, -h  Show this help message"
 }
 
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --raw)
+                RAW=true
+                shift
+                ;;
+            --help|-h)
+                usage
+                exit 0
+                ;;
+            *)
+                log_error "Unknown option: $1"
+                usage
+                exit 1
+                ;;
+        esac
+    done
 }
 
 main() {
-    # Check if ArgoCD namespace exists
-    if ! kubectl get namespace argocd &> /dev/null; then
-        log_error "ArgoCD namespace not found"
-        echo "Run ./scripts/init-argocd.sh first"
+    parse_args "$@"
+    require_kind_context
+
+    # Check if Argo CD namespace exists
+    if ! kctl get namespace argocd &> /dev/null; then
+        log_error "Argo CD namespace not found in context '${KUBE_CONTEXT}'"
+        echo "Run ./scripts/init-argocd.sh first" >&2
         exit 1
     fi
 
     # Check if secret exists
-    if ! kubectl get secret argocd-initial-admin-secret -n argocd &> /dev/null; then
-        log_error "ArgoCD admin secret not found"
-        echo "ArgoCD may still be initializing, or the password was already changed"
+    if ! kctl get secret argocd-initial-admin-secret -n argocd &> /dev/null; then
+        log_error "Argo CD admin secret not found"
+        echo "Argo CD may still be initializing, or the password was already changed" >&2
         exit 1
     fi
 
     # Get and decode the password
     local password
-    password=$(kubectl -n argocd get secret argocd-initial-admin-secret \
-        -o jsonpath="{.data.password}" | base64 -d)
+    password="$(kctl -n argocd get secret argocd-initial-admin-secret \
+        -o jsonpath="{.data.password}" | base64 -d)"
+
+    if [[ "${RAW}" == "true" ]]; then
+        printf '%s\n' "${password}"
+        return 0
+    fi
 
     echo ""
-    log_info "ArgoCD Admin Credentials"
+    log_info "Argo CD Admin Credentials (${KUBE_CONTEXT})"
     echo "========================="
     echo "Username: admin"
     echo "Password: ${password}"

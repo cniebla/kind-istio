@@ -1,22 +1,15 @@
 #!/usr/bin/env bash
-# Description: Test and validate the Kind + Istio + ArgoCD setup
+# Description: Test and validate the Kind + Istio + Argo CD setup
 # Usage: ./test-setup.sh [--full]
 
 set -uo pipefail
 # Note: Not using -e as we want to continue testing even when some checks fail
 
-readonly CLUSTER_NAME="istio-learning"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly PROJECT_DIR="$(dirname "${SCRIPT_DIR}")"
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
 # shellcheck source=lib/container-runtime.sh
 source "${SCRIPT_DIR}/lib/container-runtime.sh"
-
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
 
 # Counters
 PASSED=0
@@ -25,18 +18,7 @@ SKIPPED=0
 WARNED=0
 
 FULL_TEST=false
-
-log_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
-}
-
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
-}
+CLUSTER_REACHABLE=false
 
 log_section() {
     echo ""
@@ -47,29 +29,29 @@ log_section() {
 
 test_pass() {
     echo -e "  ${GREEN}✓${NC} $1"
-    ((PASSED++))
+    PASSED=$((PASSED + 1))
 }
 
 test_fail() {
     echo -e "  ${RED}✗${NC} $1"
-    ((FAILED++))
+    FAILED=$((FAILED + 1))
 }
 
 test_skip() {
     echo -e "  ${YELLOW}○${NC} $1 (skipped)"
-    ((SKIPPED++))
+    SKIPPED=$((SKIPPED + 1))
 }
 
 test_warn() {
     echo -e "  ${YELLOW}!${NC} $1"
-    ((WARNED++))
+    WARNED=$((WARNED + 1))
 }
 
 usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --full    Run full test including Bookinfo HTTP tests"
+    echo "  --full    Run full test including Bookinfo HTTP and mTLS tests"
     echo "  --help    Show this help message"
 }
 
@@ -80,7 +62,7 @@ parse_args() {
                 FULL_TEST=true
                 shift
                 ;;
-            --help)
+            --help|-h)
                 usage
                 exit 0
                 ;;
@@ -91,6 +73,22 @@ parse_args() {
                 ;;
         esac
     done
+}
+
+# Count pods in a namespace (optionally filtered by label selector) whose Ready condition is True.
+count_ready_pods() {
+    local ns="$1"
+    local selector="${2:-}"
+    local args=(-n "${ns}")
+    if [[ -n "${selector}" ]]; then
+        args+=(-l "${selector}")
+    fi
+
+    local count
+    count="$(kctl get pods "${args[@]}" \
+        -o jsonpath='{range .items[*]}{range .status.conditions[?(@.type=="Ready")]}{.status}{"\n"}{end}{end}' \
+        2>/dev/null | grep -c '^True$' || true)"
+    echo "${count:-0}"
 }
 
 # Test: Prerequisites
@@ -132,7 +130,7 @@ test_prerequisites() {
 
 # Test: Kind Cluster
 test_cluster() {
-    log_section "Kind Cluster"
+    log_section "Kind Cluster (${KUBE_CONTEXT})"
 
     if kind_cluster_exists "${CLUSTER_NAME}"; then
         test_pass "Cluster '${CLUSTER_NAME}' exists"
@@ -142,19 +140,28 @@ test_cluster() {
         return 1
     fi
 
-    if kubectl cluster-info &> /dev/null; then
-        test_pass "kubectl can connect to cluster"
+    if kind_context_exists; then
+        test_pass "kubectl context '${KUBE_CONTEXT}' exists"
     else
-        test_fail "kubectl cannot connect to cluster"
+        test_fail "kubectl context '${KUBE_CONTEXT}' not found"
         return 1
     fi
 
+    if kctl cluster-info &> /dev/null; then
+        test_pass "kubectl can connect to cluster (${KUBE_CONTEXT})"
+    else
+        test_fail "kubectl cannot connect to cluster (${KUBE_CONTEXT})"
+        return 1
+    fi
+
+    CLUSTER_REACHABLE=true
+
     local nodes_ready
-    nodes_ready=$(kubectl get nodes --no-headers 2>/dev/null | grep -c " Ready" || echo "0")
-    if [[ "${nodes_ready}" -ge 1 ]]; then
+    nodes_ready="$(kctl get nodes --no-headers 2>/dev/null | grep -c " Ready" || true)"
+    if [[ "${nodes_ready:-0}" -ge 1 ]]; then
         test_pass "Nodes ready (${nodes_ready} node(s))"
     else
-        test_fail "No nodes ready (${nodes_ready} ready)"
+        test_fail "No nodes ready (${nodes_ready:-0} ready)"
     fi
 }
 
@@ -162,43 +169,52 @@ test_cluster() {
 test_istio() {
     log_section "Istio Service Mesh"
 
-    if kubectl get namespace istio-system &> /dev/null; then
+    if kctl get namespace istio-system &> /dev/null; then
         test_pass "istio-system namespace exists"
     else
         test_fail "istio-system namespace does not exist"
-        log_info "Run: istioctl install -f infrastructure/istio/istio-operator.yaml -y"
+        log_info "Run: istioctl --context ${KUBE_CONTEXT} install -f infrastructure/istio/istio-operator.yaml -y"
         return 1
     fi
 
     local istiod_ready
-    istiod_ready=$(kubectl get pods -n istio-system -l app=istiod --no-headers 2>/dev/null | grep -c "Running" || echo "0")
+    istiod_ready="$(count_ready_pods istio-system "app=istiod")"
     if [[ "${istiod_ready}" -ge 1 ]]; then
-        test_pass "Istiod is running"
+        test_pass "Istiod is Ready (${istiod_ready} pod(s))"
     else
-        test_fail "Istiod is not running"
+        test_fail "Istiod is not Ready"
     fi
 
     local ingress_ready
-    ingress_ready=$(kubectl get pods -n istio-system -l app=istio-ingressgateway --no-headers 2>/dev/null | grep -c "Running" || echo "0")
+    ingress_ready="$(count_ready_pods istio-system "app=istio-ingressgateway")"
     if [[ "${ingress_ready}" -ge 1 ]]; then
-        test_pass "Ingress gateway is running"
+        test_pass "Ingress gateway is Ready (${ingress_ready} pod(s))"
     else
-        test_fail "Ingress gateway is not running"
+        test_fail "Ingress gateway is not Ready"
     fi
 
     # Check istiod is responding (verify-install removed in 1.28+)
-    if istioctl proxy-status &> /dev/null; then
+    if ictl proxy-status &> /dev/null; then
         test_pass "Istio control plane responding"
     else
         test_fail "Istio control plane not responding"
     fi
+
+    # Static mesh analysis on istio-system
+    local analyze_out
+    if analyze_out="$(ictl analyze -n istio-system 2>&1)"; then
+        test_pass "istioctl analyze -n istio-system passed"
+    else
+        test_fail "istioctl analyze -n istio-system reported issues"
+        echo "${analyze_out}" | sed 's/^/    /'
+    fi
 }
 
-# Test: ArgoCD
+# Test: Argo CD
 test_argocd() {
-    log_section "ArgoCD"
+    log_section "Argo CD"
 
-    if kubectl get namespace argocd &> /dev/null; then
+    if kctl get namespace argocd &> /dev/null; then
         test_pass "argocd namespace exists"
     else
         test_fail "argocd namespace does not exist"
@@ -207,43 +223,51 @@ test_argocd() {
     fi
 
     local argocd_pods
-    argocd_pods=$(kubectl get pods -n argocd --no-headers 2>/dev/null | grep -c "Running" || echo "0")
+    argocd_pods="$(count_ready_pods argocd)"
     if [[ "${argocd_pods}" -ge 4 ]]; then
-        test_pass "ArgoCD pods running (${argocd_pods} pods)"
+        test_pass "Argo CD pods Ready (${argocd_pods} pods)"
     else
-        test_fail "Not enough ArgoCD pods running (${argocd_pods} pods)"
+        test_fail "Not enough Argo CD pods Ready (${argocd_pods} ready, expected >= 4)"
     fi
 
-    if kubectl get secret argocd-initial-admin-secret -n argocd &> /dev/null; then
-        test_pass "ArgoCD admin secret exists"
+    if kctl get secret argocd-initial-admin-secret -n argocd &> /dev/null; then
+        test_pass "Argo CD admin secret exists"
     else
-        test_warn "ArgoCD admin secret not found (may have been deleted)"
+        test_warn "Argo CD admin secret not found (may have been deleted)"
     fi
 
-    local apps
-    apps=$(kubectl get applications -n argocd --no-headers 2>/dev/null | wc -l || echo "0")
-    if [[ "${apps}" -ge 1 ]]; then
-        test_pass "ArgoCD applications found (${apps} apps)"
-        kubectl get applications -n argocd --no-headers 2>/dev/null | while read -r line; do
-            local name status
-            name=$(echo "$line" | awk '{print $1}')
-            status=$(echo "$line" | awk '{print $2}')
-            if [[ "${status}" == "Synced" ]]; then
-                echo -e "    ${GREEN}↳${NC} ${name}: ${status}"
-            else
-                echo -e "    ${YELLOW}↳${NC} ${name}: ${status}"
-            fi
-        done
-    else
-        test_skip "No ArgoCD applications found"
+    local app_rows
+    app_rows="$(kctl get applications -n argocd \
+        -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.sync.status}{"\t"}{.status.health.status}{"\n"}{end}' \
+        2>/dev/null || true)"
+
+    if [[ -z "${app_rows}" ]]; then
+        test_fail "No Argo CD applications found"
+        return 0
     fi
+
+    local app_count=0
+    local name sync_status health_status
+    while IFS=$'\t' read -r name sync_status health_status; do
+        [[ -z "${name}" ]] && continue
+        app_count=$((app_count + 1))
+        sync_status="${sync_status:-Unknown}"
+        health_status="${health_status:-Unknown}"
+        if [[ "${sync_status}" == "Synced" && "${health_status}" == "Healthy" ]]; then
+            test_pass "Application ${name}: ${sync_status} / ${health_status}"
+        else
+            test_fail "Application ${name}: sync=${sync_status}, health=${health_status}"
+        fi
+    done <<< "${app_rows}"
+
+    log_info "Checked ${app_count} Argo CD application(s)"
 }
 
 # Test: Bookinfo
 test_bookinfo() {
     log_section "Bookinfo Application"
 
-    if kubectl get namespace bookinfo &> /dev/null; then
+    if kctl get namespace bookinfo &> /dev/null; then
         test_pass "bookinfo namespace exists"
     else
         test_skip "bookinfo namespace does not exist"
@@ -251,29 +275,29 @@ test_bookinfo() {
     fi
 
     local injection
-    injection=$(kubectl get namespace bookinfo -o jsonpath='{.metadata.labels.istio-injection}' 2>/dev/null || echo "")
+    injection="$(kctl get namespace bookinfo -o jsonpath='{.metadata.labels.istio-injection}' 2>/dev/null || echo "")"
     if [[ "${injection}" == "enabled" ]]; then
         test_pass "Istio injection enabled on namespace"
     else
         test_fail "Istio injection not enabled on namespace"
     fi
 
-    local pods_total
-    local pods_ready
-    pods_total=$(kubectl get pods -n bookinfo --no-headers 2>/dev/null | wc -l || echo "0")
-    pods_ready=$(kubectl get pods -n bookinfo --no-headers 2>/dev/null | grep -c "2/2.*Running" || echo "0")
+    local pods_total pods_ready
+    pods_total="$(kctl get pods -n bookinfo --no-headers 2>/dev/null | wc -l | tr -d ' ' || echo "0")"
+    pods_ready="$(kctl get pods -n bookinfo --no-headers 2>/dev/null | grep -c "2/2.*Running" || true)"
+    pods_ready="${pods_ready:-0}"
 
     if [[ "${pods_ready}" -eq 6 ]]; then
-        test_pass "All Bookinfo pods ready with sidecars (${pods_ready}/6)"
+        test_pass "All Bookinfo pods Ready with sidecars (${pods_ready}/6)"
     elif [[ "${pods_ready}" -gt 0 ]]; then
-        test_warn "Some Bookinfo pods ready (${pods_ready}/${pods_total})"
+        test_fail "Only ${pods_ready}/${pods_total} Bookinfo pods Ready with sidecars (expected 6)"
     else
-        test_fail "No Bookinfo pods ready"
+        test_fail "No Bookinfo pods Ready"
     fi
 
     # Check services
     local services
-    services=$(kubectl get svc -n bookinfo --no-headers 2>/dev/null | wc -l || echo "0")
+    services="$(kctl get svc -n bookinfo --no-headers 2>/dev/null | wc -l | tr -d ' ' || echo "0")"
     if [[ "${services}" -ge 4 ]]; then
         test_pass "Bookinfo services created (${services} services)"
     else
@@ -281,36 +305,44 @@ test_bookinfo() {
     fi
 
     # Check Istio resources
-    if kubectl get gateway bookinfo-gateway -n bookinfo &> /dev/null; then
+    if kctl get gateway bookinfo-gateway -n bookinfo &> /dev/null; then
         test_pass "Bookinfo Gateway exists"
     else
         test_fail "Bookinfo Gateway not found"
     fi
 
-    if kubectl get virtualservice bookinfo -n bookinfo &> /dev/null; then
+    if kctl get virtualservice bookinfo -n bookinfo &> /dev/null; then
         test_pass "Bookinfo VirtualService exists"
     else
         test_fail "Bookinfo VirtualService not found"
     fi
 
     local dest_rules
-    dest_rules=$(kubectl get destinationrules -n bookinfo --no-headers 2>/dev/null | wc -l || echo "0")
+    dest_rules="$(kctl get destinationrules -n bookinfo --no-headers 2>/dev/null | wc -l | tr -d ' ' || echo "0")"
     if [[ "${dest_rules}" -ge 4 ]]; then
         test_pass "DestinationRules created (${dest_rules} rules)"
     else
         test_fail "Missing DestinationRules (${dest_rules}/4)"
     fi
 
-    if kubectl get peerauthentication default -n bookinfo &> /dev/null; then
+    if kctl get peerauthentication default -n bookinfo &> /dev/null; then
         test_pass "Bookinfo PeerAuthentication exists"
     else
         test_fail "Bookinfo PeerAuthentication not found"
+    fi
+
+    local analyze_out
+    if analyze_out="$(ictl analyze -n bookinfo 2>&1)"; then
+        test_pass "istioctl analyze -n bookinfo passed"
+    else
+        test_fail "istioctl analyze -n bookinfo reported issues"
+        echo "${analyze_out}" | sed 's/^/    /'
     fi
 }
 
 productpage_urls() {
     local ip=""
-    ip="$(kubectl get svc istio-ingressgateway -n istio-system \
+    ip="$(kctl get svc istio-ingressgateway -n istio-system \
         -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
     if [[ -n "${ip}" ]]; then
         echo "http://${ip}/productpage"
@@ -348,9 +380,9 @@ test_http_access() {
         log_info "On Linux, run ./scripts/configure-metallb.sh if EXTERNAL-IP is <pending>"
     fi
 
-    # App container → sidecar → mTLS → details. Do not curl from istio-proxy;
+    # App container -> sidecar -> mTLS -> details. Do not curl from istio-proxy;
     # that bypasses outbound interception and fails under STRICT mTLS.
-    if kubectl exec -n bookinfo deploy/productpage-v1 -c productpage -- \
+    if kctl exec -n bookinfo deploy/productpage-v1 -c productpage -- \
         python -c 'import urllib.request; urllib.request.urlopen("http://details:9080/details/0", timeout=5).read()' \
         &> /dev/null; then
         test_pass "Internal service connectivity works (mTLS)"
@@ -363,7 +395,7 @@ test_http_access() {
 test_metallb() {
     log_section "MetalLB"
 
-    if ! kubectl get namespace metallb-system &> /dev/null; then
+    if ! kctl get namespace metallb-system &> /dev/null; then
         test_skip "metallb-system namespace does not exist"
         return 0
     fi
@@ -371,14 +403,14 @@ test_metallb() {
     test_pass "metallb-system namespace exists"
 
     local metallb_ready
-    metallb_ready=$(kubectl get pods -n metallb-system --no-headers 2>/dev/null | grep -c "Running" || echo "0")
+    metallb_ready="$(count_ready_pods metallb-system)"
     if [[ "${metallb_ready}" -ge 2 ]]; then
-        test_pass "MetalLB pods running (${metallb_ready} pods)"
+        test_pass "MetalLB pods Ready (${metallb_ready} pods)"
     else
-        test_fail "MetalLB pods not ready (${metallb_ready} running)"
+        test_fail "MetalLB pods not Ready (${metallb_ready} ready, expected >= 2)"
     fi
 
-    if kubectl get ipaddresspool kind-pool -n metallb-system &> /dev/null; then
+    if kctl get ipaddresspool kind-pool -n metallb-system &> /dev/null; then
         test_pass "IPAddressPool kind-pool exists"
     else
         test_fail "IPAddressPool kind-pool not found"
@@ -386,7 +418,7 @@ test_metallb() {
     fi
 
     local gw_ip
-    gw_ip="$(kubectl get svc istio-ingressgateway -n istio-system \
+    gw_ip="$(kctl get svc istio-ingressgateway -n istio-system \
         -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
     if [[ -n "${gw_ip}" ]]; then
         test_pass "Ingress gateway EXTERNAL-IP is ${gw_ip}"
@@ -400,7 +432,7 @@ test_metallb() {
 test_observability() {
     log_section "Observability"
 
-    if ! kubectl get namespace observability &> /dev/null; then
+    if ! kctl get namespace observability &> /dev/null; then
         test_skip "Observability stack not deployed"
         return 0
     fi
@@ -409,22 +441,22 @@ test_observability() {
 
     local component
     for component in prometheus grafana kiali jaeger; do
-        if kubectl get deploy "${component}" -n observability -o jsonpath='{.status.availableReplicas}' 2>/dev/null | grep -q '[1-9]'; then
+        if kctl get deploy "${component}" -n observability -o jsonpath='{.status.availableReplicas}' 2>/dev/null | grep -q '[1-9]'; then
             test_pass "${component} is available"
         else
             test_fail "${component} is not available"
         fi
     done
 
-    if kubectl get statefulset loki -n observability -o jsonpath='{.status.readyReplicas}' 2>/dev/null | grep -q '[1-9]'; then
+    if kctl get statefulset loki -n observability -o jsonpath='{.status.readyReplicas}' 2>/dev/null | grep -q '[1-9]'; then
         test_pass "loki is available"
     else
         test_fail "loki is not available"
     fi
 
-    if kubectl get ds alloy -n observability &> /dev/null; then
+    if kctl get ds alloy -n observability &> /dev/null; then
         local alloy_ready
-        alloy_ready=$(kubectl get ds alloy -n observability -o jsonpath='{.status.numberReady}' 2>/dev/null || echo "0")
+        alloy_ready="$(kctl get ds alloy -n observability -o jsonpath='{.status.numberReady}' 2>/dev/null || echo "0")"
         if [[ "${alloy_ready}" -ge 1 ]]; then
             test_pass "Alloy DaemonSet ready (${alloy_ready} node(s))"
         else
@@ -439,14 +471,14 @@ test_observability() {
 show_summary() {
     log_section "Test Summary"
 
-    local total=$((PASSED + FAILED + SKIPPED))
+    local total=$((PASSED + FAILED + SKIPPED + WARNED))
 
     echo ""
-    echo -e "  ${GREEN}Passed:${NC}  ${PASSED}"
-    echo -e "  ${RED}Failed:${NC}  ${FAILED}"
-    echo -e "  ${YELLOW}Skipped:${NC} ${SKIPPED}"
+    echo -e "  ${GREEN}Passed:${NC}   ${PASSED}"
+    echo -e "  ${RED}Failed:${NC}   ${FAILED}"
     echo -e "  ${YELLOW}Warnings:${NC} ${WARNED}"
-    echo -e "  Total:   ${total}"
+    echo -e "  ${YELLOW}Skipped:${NC}  ${SKIPPED}"
+    echo -e "  Total:    ${total}"
     echo ""
 
     if [[ "${FAILED}" -eq 0 ]]; then
@@ -454,7 +486,7 @@ show_summary() {
         echo ""
         echo "Your environment is ready. Access:"
         echo "  - Bookinfo: MetalLB EXTERNAL-IP/productpage (Linux) or http://localhost:30000/productpage"
-        echo "  - ArgoCD:   https://localhost:8081 (run ./scripts/port-forward.sh)"
+        echo "  - Argo CD:  https://localhost:8081 (run ./scripts/port-forward.sh)"
     else
         echo -e "${RED}Some tests failed.${NC}"
         echo ""
@@ -464,21 +496,28 @@ show_summary() {
 }
 
 main() {
+    parse_args "$@"
+
     echo "========================================"
-    echo "  Kind + Istio + ArgoCD Test Suite"
+    echo "  Kind + Istio + Argo CD Test Suite"
     echo "========================================"
 
-    parse_args "$@"
     detect_container_runtime || true
 
     test_prerequisites
     test_cluster || true
-    test_istio || true
-    test_argocd || true
-    test_metallb || true
-    test_bookinfo || true
-    test_observability || true
-    test_http_access || true
+
+    if [[ "${CLUSTER_REACHABLE}" == "true" ]]; then
+        test_istio || true
+        test_argocd || true
+        test_metallb || true
+        test_bookinfo || true
+        test_observability || true
+        test_http_access || true
+    else
+        log_section "Cluster Workloads"
+        test_skip "Skipping Istio, Argo CD, MetalLB, Bookinfo, Observability, and HTTP checks (cluster unreachable)"
+    fi
 
     show_summary
 
