@@ -1,6 +1,11 @@
 # Lab profile helpers. Lean is the default. Observability is never auto-enabled.
 # Host RAM is a hint only: on macOS the Podman/Docker VM is the real limit.
 
+if [[ -n "${_KIND_ISTIO_LAB_PROFILE_SH:-}" ]]; then
+    return 0
+fi
+readonly _KIND_ISTIO_LAB_PROFILE_SH=1
+
 HOST_MEM_GIB=""
 ENGINE_MEM_GIB=""
 
@@ -14,12 +19,25 @@ _bytes_to_gib() {
 }
 
 detect_host_mem_gib() {
-    local kb
-    kb="$(awk '/MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
-    if [[ -n "${kb}" ]]; then
-        HOST_MEM_GIB=$((kb / 1024 / 1024))
-        return
+    local kb=""
+    if [[ -r /proc/meminfo ]]; then
+        kb="$(awk '/MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
+        if [[ -n "${kb}" && "${kb}" =~ ^[0-9]+$ ]]; then
+            HOST_MEM_GIB=$((kb / 1024 / 1024))
+            return
+        fi
     fi
+
+    # macOS fallback via sysctl
+    if command -v sysctl >/dev/null 2>&1; then
+        local bytes=""
+        bytes="$(sysctl -n hw.memsize 2>/dev/null || true)"
+        if [[ -n "${bytes}" && "${bytes}" =~ ^[0-9]+$ ]]; then
+            HOST_MEM_GIB="$(_bytes_to_gib "${bytes}")"
+            return
+        fi
+    fi
+
     HOST_MEM_GIB=""
 }
 

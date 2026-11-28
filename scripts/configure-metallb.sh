@@ -1,33 +1,39 @@
 #!/usr/bin/env bash
-# Description: Configure MetalLB IP address pool based on the kind Docker network subnet
-# Usage: ./configure-metallb.sh
+# Description: Configure MetalLB IP address pool based on the Kind container network subnet
+# Usage: ./configure-metallb.sh [--help]
 
 set -euo pipefail
 
-readonly CLUSTER_NAME="istio-learning"
 readonly POOL_NAME="kind-pool"
 readonly NAMESPACE="metallb-system"
-readonly DOCKER_NETWORK="kind"
+readonly KIND_NETWORK="kind"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
 # shellcheck source=lib/container-runtime.sh
 source "${SCRIPT_DIR}/lib/container-runtime.sh"
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
-
-log_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
+usage() {
+    echo "Usage: $0 [--help]"
+    echo ""
+    echo "Inspects the '${KIND_NETWORK}' container network subnet (Podman or Docker)"
+    echo "and updates the MetalLB IPAddressPool (${POOL_NAME}) in '${NAMESPACE}'."
 }
 
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --help|-h)
+                usage
+                exit 0
+                ;;
+            *)
+                log_error "Unknown option: $1"
+                usage
+                exit 1
+                ;;
+        esac
+    done
 }
 
 check_prerequisites() {
@@ -39,13 +45,10 @@ check_prerequisites() {
     fi
     log_info "Using container engine: ${CONTAINER_RUNTIME}"
 
-    if ! command -v kubectl &> /dev/null; then
-        log_error "kubectl is not installed"
-        exit 1
-    fi
+    require_kind_context
 
-    if ! kubectl cluster-info &> /dev/null; then
-        log_error "Cannot connect to Kubernetes cluster"
+    if ! kctl cluster-info &> /dev/null; then
+        log_error "Cannot connect to Kubernetes cluster (${KUBE_CONTEXT})"
         log_error "Make sure the cluster is running: ./cluster/start.sh"
         exit 1
     fi
@@ -53,25 +56,71 @@ check_prerequisites() {
 
 get_kind_subnet() {
     local subnet
-    # println puts each subnet on its own line; grep -v ':' filters out IPv6
-    subnet=$(container_network_inspect "${DOCKER_NETWORK}" 2>/dev/null \
-        | grep -v ':' | head -1)
+    # Filter to the first IPv4 CIDR (ignores IPv6 subnets)
+    subnet="$(container_network_inspect "${KIND_NETWORK}" 2>/dev/null \
+        | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$' | head -1 || true)"
 
     if [[ -z "${subnet}" ]]; then
-        log_error "Could not inspect ${CONTAINER_RUNTIME} network '${DOCKER_NETWORK}'"
-        log_error "Make sure the kind cluster exists: kind get clusters"
+        log_error "Could not inspect ${CONTAINER_RUNTIME} network '${KIND_NETWORK}' for an IPv4 subnet"
+        log_error "Make sure the Kind cluster exists: kind get nodes --name ${CLUSTER_NAME}"
         exit 1
     fi
 
     echo "${subnet}"
 }
 
+_int_to_ipv4() {
+    local n="$1"
+    printf '%d.%d.%d.%d' \
+        $(( (n >> 24) & 255 )) \
+        $(( (n >> 16) & 255 )) \
+        $(( (n >> 8) & 255 )) \
+        $(( n & 255 ))
+}
+
 compute_ip_range() {
     local subnet="$1"
-    # Use the last /8 of the network for MetalLB (e.g. 172.18.0.0/16 -> 172.18.255.200-172.18.255.250)
-    local base
-    base=$(echo "${subnet}" | cut -d'.' -f1-2)
-    echo "${base}.255.200-${base}.255.250"
+
+    if [[ ! "${subnet}" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$ ]]; then
+        log_error "Invalid IPv4 CIDR subnet: '${subnet}'"
+        return 1
+    fi
+
+    local o1="${BASH_REMATCH[1]}"
+    local o2="${BASH_REMATCH[2]}"
+    local o3="${BASH_REMATCH[3]}"
+    local o4="${BASH_REMATCH[4]}"
+    local prefix="${BASH_REMATCH[5]}"
+
+    if (( o1 > 255 || o2 > 255 || o3 > 255 || o4 > 255 || prefix < 8 || prefix > 32 )); then
+        log_error "Out-of-range IPv4 CIDR subnet: '${subnet}'"
+        return 1
+    fi
+
+    if (( prefix > 26 )); then
+        log_error "Subnet '${subnet}' (/${prefix}) is too small for a MetalLB pool (need /26 or larger)"
+        return 1
+    fi
+
+    local ip_int=$(( (o1 << 24) | (o2 << 16) | (o3 << 8) | o4 ))
+    local host_bits=$(( 32 - prefix ))
+    local mask=$(( (0xFFFFFFFF << host_bits) & 0xFFFFFFFF ))
+    local network=$(( ip_int & mask ))
+    local broadcast=$(( network | (~mask & 0xFFFFFFFF) ))
+
+    local start_int end_int
+    if (( prefix <= 24 )); then
+        # Allocate .200-.250 inside the last /24 of the subnet (well above Kind node IPs)
+        local last_slash24=$(( broadcast & 0xFFFFFF00 ))
+        start_int=$(( last_slash24 + 200 ))
+        end_int=$(( last_slash24 + 250 ))
+    else
+        # For /25 and /26 subnets, allocate a 16-IP slice near the top before broadcast
+        start_int=$(( broadcast - 20 ))
+        end_int=$(( broadcast - 5 ))
+    fi
+
+    echo "$(_int_to_ipv4 "${start_int}")-$(_int_to_ipv4 "${end_int}")"
 }
 
 wait_for_metallb() {
@@ -79,16 +128,16 @@ wait_for_metallb() {
 
     # Resolve the controller deployment name: Helm uses 'metallb-controller', native uses 'controller'
     local controller_name
-    controller_name=$(kubectl get deployment -n "${NAMESPACE}" --no-headers 2>/dev/null \
-        | awk '{print $1}' | grep -E '^(metallb-)?controller$' | head -1)
+    controller_name="$(kctl get deployment -n "${NAMESPACE}" --no-headers 2>/dev/null \
+        | awk '{print $1}' | grep -E '^(metallb-)?controller$' | head -1 || true)"
 
     if [[ -z "${controller_name}" ]]; then
         log_error "MetalLB controller deployment not found in namespace '${NAMESPACE}'"
-        log_error "Make sure MetalLB is installed (check ArgoCD or run: kubectl get pods -n ${NAMESPACE})"
+        log_error "Make sure MetalLB is installed (check Argo CD or run: kubectl --context ${KUBE_CONTEXT} get pods -n ${NAMESPACE})"
         exit 1
     fi
 
-    kubectl wait --for=condition=Available "deployment/${controller_name}" \
+    kctl wait --for=condition=Available "deployment/${controller_name}" \
         -n "${NAMESPACE}" --timeout=120s
 }
 
@@ -97,7 +146,7 @@ apply_pool_config() {
 
     log_info "Applying IP address pool: ${ip_range}"
 
-    kubectl apply -f - <<EOF
+    kctl apply -f - <<EOF
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
@@ -127,6 +176,8 @@ EOF
 }
 
 main() {
+    parse_args "$@"
+
     echo "========================================"
     echo "  MetalLB IP Pool Configuration"
     echo "========================================"
@@ -134,13 +185,13 @@ main() {
 
     check_prerequisites
 
-    log_info "Detecting kind Docker network subnet..."
+    log_info "Detecting Kind '${KIND_NETWORK}' network subnet..."
     local subnet
-    subnet=$(get_kind_subnet)
+    subnet="$(get_kind_subnet)"
     log_info "Detected subnet: ${subnet}"
 
     local ip_range
-    ip_range=$(compute_ip_range "${subnet}")
+    ip_range="$(compute_ip_range "${subnet}")"
     log_info "Computed IP range: ${ip_range}"
 
     wait_for_metallb
@@ -152,8 +203,10 @@ main() {
     echo "IP range assigned: ${ip_range}"
     echo ""
     echo "Verify LoadBalancer services:"
-    echo "  kubectl get svc --all-namespaces | grep LoadBalancer"
+    echo "  kubectl --context ${KUBE_CONTEXT} get svc --all-namespaces | grep LoadBalancer"
     echo ""
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
