@@ -5,7 +5,8 @@
 set -uo pipefail
 # Note: Not using -e as we want to continue testing even when some checks fail
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 # shellcheck source=lib/container-runtime.sh
@@ -206,7 +207,7 @@ test_istio() {
         test_pass "istioctl analyze -n istio-system passed"
     else
         test_fail "istioctl analyze -n istio-system reported issues"
-        echo "${analyze_out}" | sed 's/^/    /'
+        sed 's/^/    /' <<< "${analyze_out}"
     fi
 }
 
@@ -336,7 +337,7 @@ test_bookinfo() {
         test_pass "istioctl analyze -n bookinfo passed"
     else
         test_fail "istioctl analyze -n bookinfo reported issues"
-        echo "${analyze_out}" | sed 's/^/    /'
+        sed 's/^/    /' <<< "${analyze_out}"
     fi
 }
 

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Lab profile helpers. Lean is the default. Observability is never auto-enabled.
 # Host RAM is a hint only: on macOS the Podman/Docker VM is the real limit.
 

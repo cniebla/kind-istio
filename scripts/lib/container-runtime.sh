@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared container-runtime detection for Kind scripts.
 # Prefers Podman 6+ (documented lab runtime), then Docker. Older Podman is a
 # last resort so hosts with only Podman 4.x still work.

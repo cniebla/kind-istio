@@ -6,8 +6,9 @@ set -euo pipefail
 
 YES=false
 RECREATE=false
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+readonly SCRIPT_DIR PROJECT_DIR
 readonly CONFIG_FILE="${SCRIPT_DIR}/kind-config.yaml"
 # shellcheck source=../scripts/lib/common.sh
 source "${PROJECT_DIR}/scripts/lib/common.sh"

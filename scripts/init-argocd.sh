@@ -8,8 +8,9 @@ readonly ARGOCD_VERSION="v3.5.0"
 readonly ARGOCD_MANIFEST="https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 readonly DEFAULT_REPO_URL_HTTPS="https://github.com/cniebla/kind-istio.git"
 readonly DEFAULT_REPO_URL_SSH="git@github.com:cniebla/kind-istio.git"
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly PROJECT_DIR="$(dirname "${SCRIPT_DIR}")"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(dirname "${SCRIPT_DIR}")"
+readonly SCRIPT_DIR PROJECT_DIR
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
@@ -304,6 +305,7 @@ show_access_info() {
     echo "  kubectl --context ${KUBE_CONTEXT} port-forward svc/argocd-server -n argocd 8081:443"
     echo ""
     echo "Argo CD CLI login (keeps password out of shell history):"
+    # shellcheck disable=SC2016
     echo '  argocd login localhost:8081 --username admin --password "$(./scripts/get-argocd-password.sh --raw)" --insecure'
     echo ""
 }

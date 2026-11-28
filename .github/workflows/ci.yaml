@@ -18,7 +18,7 @@ jobs:
 
       - name: ShellCheck
         run: |
-          shellcheck -x cluster/*.sh scripts/*.sh scripts/lib/*.sh
+          shellcheck -x -P SCRIPTDIR cluster/*.sh scripts/*.sh scripts/lib/*.sh
 
       - name: Unit test MetalLB CIDR calculation
         run: |

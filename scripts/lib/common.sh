@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared constants, logging helpers, and kubectl/istioctl context guards for kind-istio scripts.
 
 if [[ -n "${_KIND_ISTIO_COMMON_SH:-}" ]]; then
@@ -13,7 +14,6 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-CYAN='\033[0;36m'
 NC='\033[0m'
 
 log_info() {
