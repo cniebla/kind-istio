@@ -27,8 +27,8 @@ Thumbs.db
 *.bak
 *.log
 
-# ArgoCD CLI config
-~/.argocd/
+# Kind exported logs
+cluster-logs/
 
 # Helm
 charts/*.tgz

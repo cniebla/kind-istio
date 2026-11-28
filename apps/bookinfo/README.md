@@ -56,13 +56,14 @@ Istio's sample polyglot microservices application for demonstrating service mesh
 
 | File | Description |
 |------|-------------|
-| `namespace.yaml` | Namespace with `istio-injection: enabled` |
-| `bookinfo.yaml` | All deployments, services, and service accounts |
-| `gateway.yaml` | Istio Gateway for external access |
-| `virtualservice.yaml` | VirtualServices for traffic routing |
-| `destination-rules.yaml` | DestinationRules (subsets + ISTIO_MUTUAL) |
-| `peer-authentication.yaml` | STRICT mTLS in the bookinfo namespace |
-| `overlays/reviews-90-10/` | Optional 90/10 canary of reviews v1/v2 |
+| `kustomization.yaml` | Root Kustomize entry point referencing `base/` |
+| `base/namespace.yaml` | Namespace with `istio-injection: enabled` |
+| `base/bookinfo.yaml` | All deployments (with health probes and securityContext), services, and service accounts |
+| `base/gateway.yaml` | Istio `networking.istio.io/v1` Gateway for external access |
+| `base/virtualservice.yaml` | Istio `networking.istio.io/v1` VirtualServices for traffic routing |
+| `base/destination-rules.yaml` | Istio `networking.istio.io/v1` DestinationRules (subsets + `ISTIO_MUTUAL`) |
+| `base/peer-authentication.yaml` | STRICT mTLS in the bookinfo namespace |
+| `overlays/reviews-90-10/` | Kustomize overlay shifting `reviews` to 90% v1 / 10% v2 |
 
 ## Deployment
 
@@ -137,10 +138,10 @@ Refresh multiple times to see different reviews versions (round-robin by default
 Default `reviews` VirtualService is round-robin v1/v2/v3. Argo CD `selfHeal`
 reverts live `kubectl apply` unless you commit and push (or disable selfHeal).
 
-Ready-made canary: `overlays/reviews-90-10/` (90% v1 / 10% v2):
+Ready-made canary Kustomize overlay: `overlays/reviews-90-10/` (90% v1 / 10% v2). See `overlays/reviews-90-10/README.md` for both the GitOps workflow and pausing `selfHeal` for live experiments:
 
 ```bash
-kubectl apply -f apps/bookinfo/overlays/reviews-90-10/reviews-virtualservice.yaml
+kubectl kustomize apps/bookinfo/overlays/reviews-90-10
 ```
 
 ### Route All Traffic to v1 (No Ratings)
@@ -291,6 +292,7 @@ kubectl logs -n istio-system -l app=istio-ingressgateway -f
 ### Tracing / metrics (full profile only)
 
 ```bash
+./scripts/generate-traffic.sh --count 30   # populate Kiali, Jaeger, and Grafana
 ./scripts/observability-ui.sh
 # Kiali:  http://localhost:20001/kiali/
 # Jaeger: http://localhost:16686/jaeger/
@@ -299,14 +301,15 @@ kubectl logs -n istio-system -l app=istio-ingressgateway -f
 
 ## Resource Usage
 
-Each service is configured with minimal resources for the learning environment:
+Configured in `base/bookinfo.yaml` for the local Kind learning environment:
 
-| Resource | Request | Limit |
-|----------|---------|-------|
-| CPU | 10m | 100m |
-| Memory | 64Mi | 128Mi |
+| Deployment | Count | CPU Request / Limit | Memory Request / Limit |
+|------------|-------|---------------------|------------------------|
+| `details-v1`, `ratings-v1` | 2 | `10m` / `100m` | `64Mi` / `128Mi` |
+| `reviews-v1/v2/v3`, `productpage-v1` | 4 | `100m` / `500m` | `256Mi` / `512Mi` |
+| Istio sidecar (`istio-proxy`, per pod) | 6 | `50m` / `200m` | `64Mi` / `256Mi` |
 
-Total for all 6 pods: ~60m CPU, ~384Mi memory (plus sidecar overhead)
+Total requests across all 6 pods: `420m` CPU / `1,152Mi` memory for app containers + `300m` CPU / `384Mi` memory for sidecars (~`1,536Mi` total requests).
 
 ## Cleanup
 

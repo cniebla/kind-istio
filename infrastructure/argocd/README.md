@@ -8,6 +8,7 @@ Argo CD v3.5.0 installation and configuration for GitOps-based deployments.
 |------|-------------|
 | `namespace.yaml` | ArgoCD namespace definition |
 | `install.yaml` | Installation info (actual manifest fetched from GitHub) |
+| `project.yaml` | Scoped `kind-istio` AppProject (repos, namespaces, and cluster-scoped allowlist) |
 | `apps/root-app.yaml` | Root Application (App of Apps) |
 | `apps/istio-telemetry-app.yaml` | Mesh Telemetry CR (tracing provider) |
 | `apps/metallb-app.yaml` | MetalLB Helm chart, L2 only (sync wave 0) |
@@ -33,14 +34,15 @@ Bring-up is `./scripts/bootstrap.sh`. To install Argo CD alone:
 
 ## Installation Details
 
-The `init-argocd.sh` script:
+The `init-argocd.sh` script (pinned to `--context kind-istio-learning`):
 
 1. Creates the `argocd` namespace
 2. Installs Argo CD v3.5.0 (server-side apply)
-3. Waits for all pods to be ready
-4. Skips repo credentials on the public HTTPS repo (`--skip-credentials`)
-5. Applies the root Application
-6. Optionally applies `optional/observability-app.yaml` (`--with-observability`)
+3. Applies lean-profile CPU/memory limits to Argo CD workloads and scales unused `argocd-dex-server` / `argocd-notifications-controller` to `0`
+4. Waits for all pods to be ready
+5. Skips repo credentials on the public HTTPS repo (`--skip-credentials`)
+6. Applies the scoped `kind-istio` `AppProject` (`project.yaml`) and root Application
+7. Optionally applies `optional/observability-app.yaml` (`--with-observability`)
 
 ### Manual Installation
 
@@ -60,40 +62,40 @@ kubectl wait --for=condition=Ready pods --all -n argocd --timeout=300s
 
 This repository is public on HTTPS — ArgoCD can sync without credentials. Use `./scripts/init-argocd.sh --skip-credentials`, or select **"Skip"** at the interactive prompt.
 
-Credentials are only needed if you switch to a private fork or SSH-based access.
+Credentials are only needed if you switch to a private fork or SSH-based access. If you forked this repo, run `./scripts/configure-fork.sh --detect` first so all Application manifests and `project.yaml` point to your fork.
 
-### Option 1: SSH Key (Recommended)
+### Option 1: SSH Key
 
 ```bash
-# Using init script
+# Using init script (ensure manifests use git@github.com:... URLs)
 ./scripts/init-argocd.sh --ssh-key ~/.ssh/id_ed25519
 
 # Or manually
-kubectl create secret generic repo-creds \
+kubectl --context kind-istio-learning create secret generic repo-creds \
   -n argocd \
   --from-file=sshPrivateKey=~/.ssh/id_ed25519 \
   --from-literal=url=git@github.com:cniebla/kind-istio.git \
   --from-literal=type=git
 
-kubectl label secret repo-creds -n argocd \
+kubectl --context kind-istio-learning label secret repo-creds -n argocd \
   argocd.argoproj.io/secret-type=repository
 ```
 
-### Option 2: GitHub Token
+### Option 2: GitHub Token (Recommended for Private HTTPS Forks)
 
 ```bash
-# Using init script
+# Using init script (defaults username to x-access-token)
 ./scripts/init-argocd.sh --token ghp_xxxxxxxxxxxx
 
 # Or manually
-kubectl create secret generic repo-creds \
+kubectl --context kind-istio-learning create secret generic repo-creds \
   -n argocd \
   --from-literal=url=https://github.com/cniebla/kind-istio.git \
-  --from-literal=username=cniebla \
+  --from-literal=username=x-access-token \
   --from-literal=password=<github-pat> \
   --from-literal=type=git
 
-kubectl label secret repo-creds -n argocd \
+kubectl --context kind-istio-learning label secret repo-creds -n argocd \
   argocd.argoproj.io/secret-type=repository
 ```
 
@@ -139,7 +141,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
+  project: kind-istio
   source:
     repoURL: https://github.com/cniebla/kind-istio.git
     targetRevision: HEAD
@@ -188,12 +190,15 @@ kubectl -n argocd get secret argocd-initial-admin-secret \
 ## ArgoCD CLI
 
 ```bash
-# Install CLI (if not already installed)
+# Install CLI on macOS (Homebrew)
+brew install argocd
+
+# Install CLI on Linux (amd64)
 curl -sSL -o argocd https://github.com/argoproj/argo-cd/releases/download/v3.5.0/argocd-linux-amd64
 chmod +x argocd && sudo mv argocd /usr/local/bin/
 
-# Login (with port-forward running)
-argocd login localhost:8081 --username admin --password '<password>' --insecure
+# Login (with port-forward running; keeps password out of shell history)
+argocd login localhost:8081 --username admin --password "$(./scripts/get-argocd-password.sh --raw)" --insecure
 
 # List applications
 argocd app list

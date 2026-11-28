@@ -7,7 +7,7 @@ Grok is the only AI coding agent for this repository.
 
 1. **Everything as Code**: All configurations must be version-controlled.
 2. **GitOps First**: Changes flow through Git; ArgoCD syncs them to the cluster.
-3. **Documentation**: Every directory with YAML files needs a `README.md`.
+3. **Documentation**: Every component, app, or overlay directory with YAML files needs a `README.md` (App of Apps subdirectories under `infrastructure/argocd/` are documented in `infrastructure/argocd/README.md`).
 4. **Idempotency**: Scripts must be safe to run more than once.
 
 Do not copy READMEs into this file. Follow the directory READMEs and the version
@@ -44,11 +44,12 @@ Required labels on resources:
 
 set -euo pipefail
 
-readonly CLUSTER_NAME="istio-learning"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
 
 check_prerequisites() {
-    command -v kind >/dev/null 2>&1 || { echo "kind is required"; exit 1; }
+    require_kind_context
 }
 
 main() {
@@ -58,7 +59,7 @@ main() {
 main "$@"
 ```
 
-Scripts must be executable (`chmod +x`) and include usage comments.
+Scripts must be executable (`chmod +x`), include usage comments, and pin `--context "${KUBE_CONTEXT}"` via `kctl` / `ictl` from `scripts/lib/common.sh`.
 
 ## Directory roles
 
@@ -109,7 +110,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
+  project: kind-istio
   source:
     repoURL: https://github.com/cniebla/kind-istio.git
     targetRevision: HEAD
@@ -141,7 +142,7 @@ metadata:
     istio-injection: enabled
 ```
 
-Name VirtualServices after the service (`my-service-vs.yaml`). Include hosts and routing rules.
+Use `networking.istio.io/v1` (GA) for Gateways, VirtualServices, and DestinationRules. Group per-app VirtualServices in `virtualservice.yaml` (or `<service>-vs.yaml` when split into standalone files). Include hosts and routing rules.
 
 ## Security
 
