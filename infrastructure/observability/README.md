@@ -148,7 +148,7 @@ Then re-apply the lab's customizations before committing:
 
 1. Replace `namespace: istio-system` with `namespace: observability` in every addon YAML (keep `external_services.istio.root_namespace: istio-system` in `kiali.yaml`).
 2. Add resource `requests`/`limits` and `emptyDir.sizeLimit` (`1Gi` Prometheus, `512Mi` Jaeger).
-3. In `kiali.yaml`: set `view_only_mode: true`, drop write verbs from `ClusterRole`, point `prometheus`/`grafana`/`tracing` URLs to `*.observability.svc.cluster.local`, and enable tracing.
+3. In `kiali.yaml`: set `view_only_mode: true`, drop write verbs from `ClusterRole` (keep `pods/portforward` `create` for `istiod`/Envoy inspection), point `prometheus`/`grafana`/`tracing` URLs to `*.observability.svc.cluster.local`, and enable tracing.
 4. In `loki.yaml`: remove `loki-sc-rules` sidecar, remove `ClusterRole`/`ClusterRoleBinding`, set `automountServiceAccountToken: false`, shrink PVC to `2Gi`, set `compactor_grpc_address` to `loki.observability.svc.cluster.local:9095`, and clear `affinity`.
 5. In `prometheus.yaml`: set `--storage.tsdb.retention.time=1d`, `--storage.tsdb.retention.size=1GB`, and `role: endpointslice`.
 6. Keep `alloy.yaml` pinned to current Grafana Alloy (no upstream Istio sample).

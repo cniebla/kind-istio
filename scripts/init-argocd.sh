@@ -175,13 +175,16 @@ install_argocd() {
 }
 
 wait_for_argocd() {
-    log_step "Waiting for Argo CD pods to be ready..."
+    log_step "Waiting for Argo CD workloads to be ready..."
 
-    # Wait for all deployments
-    kctl wait --for=condition=Available deployment --all -n argocd --timeout=300s
-
-    # Wait for all pods to be Ready
-    kctl wait --for=condition=Ready pods --all -n argocd --timeout=120s
+    # Use rollout status rather than `wait pods --all`, because applying
+    # resource limits right after install.yaml replaces ReplicaSets and old
+    # terminating pods cause `kubectl wait pods --all` to fail with NotFound.
+    local deploy
+    for deploy in argocd-server argocd-repo-server argocd-redis argocd-applicationset-controller; do
+        kctl rollout status "deployment/${deploy}" -n argocd --timeout=300s
+    done
+    kctl rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
 
     log_info "Argo CD is ready"
 }

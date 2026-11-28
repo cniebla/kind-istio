@@ -13,6 +13,22 @@ COUNT=30
 DELAY="0.5"
 TARGET_URL=""
 
+# Traffic counters (script-scoped so EXIT trap can read them under set -u)
+TOTAL=0
+OK=0
+ERR=0
+V1=0
+V2=0
+V3=0
+
+print_summary() {
+    echo ""
+    echo "----------------------------------------"
+    log_info "Traffic summary (${TOTAL} request(s)):"
+    echo "  HTTP 200: ${OK} | Errors: ${ERR}"
+    echo "  Reviews observed: v1 (no stars)=${V1}, v2 (black stars)=${V2}, v3 (red stars)=${V3}"
+}
+
 usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
@@ -109,15 +125,6 @@ main() {
     local url
     url="$(detect_url)"
 
-    local total=0 ok=0 err=0 v1=0 v2=0 v3=0
-
-    print_summary() {
-        echo ""
-        echo "----------------------------------------"
-        log_info "Traffic summary (${total} request(s)):"
-        echo "  HTTP 200: ${ok} | Errors: ${err}"
-        echo "  Reviews observed: v1 (no stars)=${v1}, v2 (black stars)=${v2}, v3 (red stars)=${v3}"
-    }
     trap print_summary EXIT
 
     log_info "Sending traffic to ${url} (count=${COUNT}, delay=${DELAY}s)..."
@@ -126,30 +133,30 @@ main() {
     fi
 
     local body code
-    while [[ "${COUNT}" -eq 0 || "${total}" -lt "${COUNT}" ]]; do
-        total=$((total + 1))
+    while [[ "${COUNT}" -eq 0 || "${TOTAL}" -lt "${COUNT}" ]]; do
+        TOTAL=$((TOTAL + 1))
         body="$(curl -s -w '\n%{http_code}' --max-time 5 "${url}" 2>/dev/null || printf '\n000')"
         code="${body##*$'\n'}"
 
         if [[ "${code}" == "200" ]]; then
-            ok=$((ok + 1))
-            if grep -q 'color="red"' <<< "${body}"; then
-                v3=$((v3 + 1))
-            elif grep -q 'color="black"' <<< "${body}"; then
-                v2=$((v2 + 1))
+            OK=$((OK + 1))
+            if grep -qE 'text-red-500|color="red"' <<< "${body}"; then
+                V3=$((V3 + 1))
+            elif grep -qE 'text-black-500|color="black"' <<< "${body}"; then
+                V2=$((V2 + 1))
             else
-                v1=$((v1 + 1))
+                V1=$((V1 + 1))
             fi
         else
-            err=$((err + 1))
+            ERR=$((ERR + 1))
         fi
 
-        if (( total % 10 == 0 )) || [[ "${COUNT}" -ne 0 && "${total}" -eq "${COUNT}" ]]; then
+        if (( TOTAL % 10 == 0 )) || [[ "${COUNT}" -ne 0 && "${TOTAL}" -eq "${COUNT}" ]]; then
             printf '  progress: %d sent (ok=%d err=%d | v1=%d v2=%d v3=%d)\n' \
-                "${total}" "${ok}" "${err}" "${v1}" "${v2}" "${v3}"
+                "${TOTAL}" "${OK}" "${ERR}" "${V1}" "${V2}" "${V3}"
         fi
 
-        if [[ "${COUNT}" -eq 0 || "${total}" -lt "${COUNT}" ]]; then
+        if [[ "${COUNT}" -eq 0 || "${TOTAL}" -lt "${COUNT}" ]]; then
             sleep "${DELAY}"
         fi
     done

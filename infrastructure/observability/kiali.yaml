@@ -186,6 +186,12 @@ rules:
   - get
   - list
   - watch
+# Required by Kiali even in view_only_mode to inspect istiod readiness and Envoy sidecar debug endpoints
+- apiGroups: [""]
+  resources:
+  - pods/portforward
+  verbs:
+  - create
 - apiGroups: ["extensions", "apps"]
   resources:
   - daemonsets
