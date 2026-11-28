@@ -16,7 +16,7 @@ spec:
 
   source:
     repoURL: https://github.com/cniebla/kind-istio.git
-    targetRevision: HEAD
+    targetRevision: feature/lab-hardening
     path: apps/bookinfo
 
   destination:
