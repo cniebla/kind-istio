@@ -17,7 +17,7 @@ spec:
   project: kind-istio
   source:
     repoURL: https://github.com/cniebla/kind-istio.git
-    targetRevision: feature/lab-hardening
+    targetRevision: HEAD
     path: infrastructure/istio
   destination:
     server: https://kubernetes.default.svc

@@ -19,7 +19,7 @@ spec:
 
   source:
     repoURL: https://github.com/cniebla/kind-istio.git
-    targetRevision: feature/lab-hardening
+    targetRevision: HEAD
     path: infrastructure/metallb
 
   destination:
