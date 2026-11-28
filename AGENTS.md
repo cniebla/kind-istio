@@ -84,23 +84,6 @@ Types:
 - chore: Maintenance tasks
 ```
 
-End every commit message with this trailer (a blank line before it):
-
-```
-Co-authored-by: Grok <noreply@x.ai>
-```
-
-Prefer `git commit --trailer "Co-authored-by: Grok <noreply@x.ai>"`. The repo hook
-`.githooks/prepare-commit-msg` appends it if missing. This clone uses
-`core.hooksPath=.githooks`. After a fresh clone run:
-
-```bash
-git config core.hooksPath .githooks
-```
-
-Do not add the trailer again on `git commit --amend` if it is already present.
-Push does not change commit messages; the trailer must be on the commit.
-
 Optional branches: `main` is what ArgoCD syncs; use `feature/*` for work in progress.
 
 ## ArgoCD
