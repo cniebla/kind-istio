@@ -202,12 +202,14 @@ test_istio() {
     fi
 
     # Static mesh analysis on istio-system
-    local analyze_out
+    local analyze_out line
     if analyze_out="$(ictl analyze -n istio-system 2>&1)"; then
         test_pass "istioctl analyze -n istio-system passed"
     else
         test_fail "istioctl analyze -n istio-system reported issues"
-        sed 's/^/    /' <<< "${analyze_out}"
+        while IFS= read -r line; do
+            echo "    ${line}"
+        done <<< "${analyze_out}"
     fi
 }
 
@@ -332,12 +334,14 @@ test_bookinfo() {
         test_fail "Bookinfo PeerAuthentication not found"
     fi
 
-    local analyze_out
+    local analyze_out line
     if analyze_out="$(ictl analyze -n bookinfo 2>&1)"; then
         test_pass "istioctl analyze -n bookinfo passed"
     else
         test_fail "istioctl analyze -n bookinfo reported issues"
-        sed 's/^/    /' <<< "${analyze_out}"
+        while IFS= read -r line; do
+            echo "    ${line}"
+        done <<< "${analyze_out}"
     fi
 }
 
