@@ -29,22 +29,22 @@ The sync wave ordering ensures CRDs exist before pool config is applied.
 
 ## IP Address Pool
 
-The default pool (`172.18.255.200-172.18.255.250`) works for most kind setups where Docker uses the `172.18.0.0/16` subnet. If your Docker network uses a different subnet, run the auto-configure script:
+The default pool (`172.18.255.200-172.18.255.250`) works for Kind setups on a `172.18.0.0/16` subnet. On Podman (often a `/24` such as `10.89.0.0/24`) or custom Docker subnets, run the CIDR-aware auto-configure script (also invoked automatically by `./scripts/bootstrap.sh`):
 
 ```bash
 ./scripts/configure-metallb.sh
 ```
 
-The script detects the `kind` Docker/Podman network subnet and applies the
-correct range live. The `metallb-config` Application ignores `/spec/addresses`
-so Argo CD `selfHeal` does not overwrite a detected range. Helm installs **L2
-only** (`frrk8s.enabled: false`); expect a controller pod and a speaker pod.
+The script detects the `kind` Podman or Docker network subnet, calculates a valid upper IP range for `/16`, `/20`, `/24`–`/26` prefixes, and applies it live. The `metallb-config` Application ignores `/spec/addresses` so Argo CD `selfHeal` does not overwrite a detected range. Helm installs **L2 only** (`frrk8s.enabled: false`); expect a controller pod and a speaker pod.
 
 ### Checking Your Subnet
 
 ```bash
-# Docker or Podman (bootstrap uses whichever Kind is using)
-docker network inspect kind --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
+# Podman (netavark)
+podman network inspect kind --format '{{range .Subnets}}{{println .Subnet}}{{end}}'
+
+# Docker
+docker network inspect kind --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}'
 ```
 
 ## Verifying MetalLB
@@ -71,11 +71,9 @@ spec:
 
 ### Istio Ingress Gateway
 
-The gateway is already `type: LoadBalancer`. MetalLB assigns `172.18.255.200` on a default kind network. Kind also pins NodePorts `30000`/`30001` so `http://localhost:30000/productpage` works when the MetalLB IP is not on the host (macOS).
+The gateway is already `type: LoadBalancer`. MetalLB assigns an IP from `kind-pool` (for example `172.18.255.200` on `172.18.0.0/16` or `10.89.0.200` on `10.89.0.0/24`). Kind also pins NodePorts `30000`/`30001` so `http://localhost:30000/productpage` works when the MetalLB IP is not routable from the host (macOS).
 
-Then reinstall Istio: `istioctl install -f infrastructure/istio/istio-operator.yaml -y`
-
-> **Note for macOS**: MetalLB IPs are within the Docker bridge network. Accessing them directly from macOS requires routing into the Docker VM. Use `kubectl port-forward` or the existing kind port mappings for host access.
+> **Note for macOS**: MetalLB IPs live inside the Podman/Docker VM network. Use the Kind NodePort mappings (`http://localhost:30000/productpage`) or `kubectl port-forward` for host access.
 
 ## Troubleshooting
 

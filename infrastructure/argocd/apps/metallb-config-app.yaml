@@ -15,7 +15,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
+  project: kind-istio
 
   source:
     repoURL: https://github.com/cniebla/kind-istio.git
@@ -33,9 +33,9 @@ spec:
     retry:
       limit: 10
       backoff:
-        duration: 10s
+        duration: 5s
         factor: 2
-        maxDuration: 3m
+        maxDuration: 30s
     syncOptions:
       - CreateNamespace=false
       - ApplyOutOfSyncOnly=true

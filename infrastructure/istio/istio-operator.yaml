@@ -9,6 +9,8 @@ metadata:
 spec:
   # Demo profile: full-featured for learning
   profile: demo
+  # Pin control plane / proxy image tag to the README version matrix
+  tag: 1.30.3
 
   # Global mesh configuration
   meshConfig:
@@ -20,10 +22,9 @@ spec:
       %DURATION% "%REQ(X-FORWARDED-FOR)%" "%REQ(USER-AGENT)%"
       "%REQ(X-REQUEST-ID)%" "%REQ(:AUTHORITY)%" "%UPSTREAM_HOST%"
 
-    # Tracing is the Telemetry API (infrastructure/istio/telemetry.yaml).
+    # Tracing is configured via the Telemetry API (infrastructure/istio/telemetry.yaml).
     # Provider address is the observability namespace; spans are dropped
     # until that stack is installed with --with-observability.
-    enableTracing: true
     extensionProviders:
       - name: jaeger
         zipkin:
@@ -76,14 +77,6 @@ spec:
     egressGateways:
       - name: istio-egressgateway
         enabled: false
-        k8s:
-          resources:
-            requests:
-              cpu: 50m
-              memory: 128Mi
-            limits:
-              cpu: 200m
-              memory: 256Mi
 
   # Values for Helm charts
   values:

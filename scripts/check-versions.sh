@@ -1,27 +1,64 @@
 #!/usr/bin/env bash
 # Description: Verify CLI versions against the README version matrix
-# Usage: ./check-versions.sh
+# Usage: ./check-versions.sh [--strict] [--allow-drift]
 
 set -euo pipefail
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
 # shellcheck source=lib/container-runtime.sh
 source "${SCRIPT_DIR}/lib/container-runtime.sh"
 # shellcheck source=lib/lab-profile.sh
 source "${SCRIPT_DIR}/lib/lab-profile.sh"
 
 readonly MIN_KIND="0.32.0"
-readonly MIN_KUBECTL="1.36.0"
+readonly TARGET_K8S_MINOR="1.36"
+readonly MIN_KUBECTL="1.35.0"      # Kubernetes v1.36 supports ±1 minor skew (1.35..1.37)
+readonly MAX_KUBECTL_MINOR="1.37"
+readonly RECOMMENDED_KUBECTL="1.36.0"
 readonly MIN_ISTIOCTL="1.30.3"
+readonly TARGET_ISTIO_MINOR="1.30"
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
+STRICT=false
+FAIL=0
+DRIFT=0
 
-log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
-log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
+usage() {
+    echo "Usage: $0 [OPTIONS]"
+    echo ""
+    echo "Checks local CLI versions against the root README version matrix."
+    echo ""
+    echo "Options:"
+    echo "  --strict        Fail if istioctl minor != ${TARGET_ISTIO_MINOR}.x or kubectl exceeds ±1 skew for K8s ${TARGET_K8S_MINOR}"
+    echo "  --allow-drift   Warn instead of failing on minor-version drift (default)"
+    echo "  --help, -h      Show this help message"
+}
+
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --strict)
+                STRICT=true
+                shift
+                ;;
+            --allow-drift)
+                STRICT=false
+                shift
+                ;;
+            --help|-h)
+                usage
+                exit 0
+                ;;
+            *)
+                log_error "Unknown option: $1"
+                usage
+                exit 1
+                ;;
+        esac
+    done
+}
 
 # Return 0 if $1 >= $2 (dotted numeric versions, leading v stripped).
 version_ge() {
@@ -33,7 +70,10 @@ extract_semver() {
     grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1
 }
 
-FAIL=0
+major_minor() {
+    local v="${1#v}"
+    echo "${v%.*}"
+}
 
 check_kind() {
     if ! command -v kind >/dev/null 2>&1; then
@@ -58,7 +98,7 @@ check_kind() {
 
 check_kubectl() {
     if ! command -v kubectl >/dev/null 2>&1; then
-        log_error "kubectl is not installed (need >= ${MIN_KUBECTL})"
+        log_error "kubectl is not installed (need ${MIN_KUBECTL}..${MAX_KUBECTL_MINOR}.x for K8s ${TARGET_K8S_MINOR})"
         FAIL=1
         return
     fi
@@ -72,11 +112,19 @@ check_kubectl() {
         FAIL=1
         return
     fi
-    if version_ge "${ver}" "${MIN_KUBECTL}"; then
-        log_info "kubectl ${ver} (>= ${MIN_KUBECTL})"
-    else
-        log_error "kubectl ${ver} is too old (need >= ${MIN_KUBECTL})"
+
+    local mm
+    mm="$(major_minor "${ver}")"
+    if ! version_ge "${ver}" "${MIN_KUBECTL}"; then
+        log_error "kubectl ${ver} is too old for Kubernetes ${TARGET_K8S_MINOR} (supported skew: 1.35–1.37)"
         FAIL=1
+    elif ! version_ge "${MAX_KUBECTL_MINOR}.999" "${ver}"; then
+        log_warn "kubectl ${ver} exceeds Kubernetes ${TARGET_K8S_MINOR} ±1 minor skew (supported: 1.35–1.37)"
+        DRIFT=1
+    elif ! version_ge "${ver}" "${RECOMMENDED_KUBECTL}"; then
+        log_warn "kubectl ${ver} is within K8s ${TARGET_K8S_MINOR} skew (1.35–1.37), but README recommends >= ${RECOMMENDED_KUBECTL}"
+    else
+        log_info "kubectl ${ver} (within K8s ${TARGET_K8S_MINOR} ±1 skew: ${mm})"
     fi
 }
 
@@ -93,11 +141,17 @@ check_istioctl() {
         FAIL=1
         return
     fi
-    if version_ge "${ver}" "${MIN_ISTIOCTL}"; then
-        log_info "istioctl ${ver} (>= ${MIN_ISTIOCTL})"
-    else
+
+    local mm
+    mm="$(major_minor "${ver}")"
+    if ! version_ge "${ver}" "${MIN_ISTIOCTL}"; then
         log_error "istioctl ${ver} is too old (need >= ${MIN_ISTIOCTL})"
         FAIL=1
+    elif [[ "${mm}" != "${TARGET_ISTIO_MINOR}" ]]; then
+        log_warn "istioctl ${ver} minor (${mm}) differs from README matrix (${TARGET_ISTIO_MINOR}.x; istio-operator.yaml pins tag ${MIN_ISTIOCTL})"
+        DRIFT=1
+    else
+        log_info "istioctl ${ver} (matches ${TARGET_ISTIO_MINOR}.x)"
     fi
 }
 
@@ -111,6 +165,8 @@ check_runtime() {
 }
 
 main() {
+    parse_args "$@"
+
     echo "========================================"
     echo "  Version check (README matrix)"
     echo "========================================"
@@ -119,13 +175,23 @@ main() {
     check_kubectl
     check_istioctl
     print_lab_profile_hint
+
     if [[ "${FAIL}" -ne 0 ]]; then
         echo ""
         log_error "Install or upgrade CLIs to match the root README version matrix."
         exit 1
     fi
+    if [[ "${DRIFT}" -ne 0 && "${STRICT}" == "true" ]]; then
+        echo ""
+        log_error "Version drift detected (--strict enabled). Align CLIs with the root README version matrix or omit --strict."
+        exit 1
+    fi
     echo ""
-    log_info "CLI versions look good."
+    if [[ "${DRIFT}" -ne 0 ]]; then
+        log_warn "CLI versions meet minimums, with minor-version drift noted above."
+    else
+        log_info "CLI versions look good."
+    fi
 }
 
 main "$@"

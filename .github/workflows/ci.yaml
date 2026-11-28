@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Bash syntax check
+        run: |
+          bash -n cluster/*.sh scripts/*.sh scripts/lib/*.sh
+
+      - name: ShellCheck
+        run: |
+          shellcheck -x -P SCRIPTDIR cluster/*.sh scripts/*.sh scripts/lib/*.sh
+
+      - name: Unit test MetalLB CIDR calculation
+        run: |
+          bash -c '
+            set -euo pipefail
+            source scripts/configure-metallb.sh
+            assert_eq() { [[ "$1" == "$2" ]] || { echo "FAIL: got [$1] expected [$2]"; exit 1; }; }
+            assert_eq "$(compute_ip_range 172.18.0.0/16)" "172.18.255.200-172.18.255.250"
+            assert_eq "$(compute_ip_range 10.89.0.0/24)" "10.89.0.200-10.89.0.250"
+            assert_eq "$(compute_ip_range 192.168.10.0/24)" "192.168.10.200-192.168.10.250"
+            assert_eq "$(compute_ip_range 172.20.0.0/20)" "172.20.15.200-172.20.15.250"
+            assert_eq "$(compute_ip_range 10.0.0.0/26)" "10.0.0.43-10.0.0.58"
+            ! compute_ip_range 10.0.0.0/27 2>/dev/null
+          '
+
+      - name: Install kubeconform
+        run: |
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin kubeconform
+
+      - name: Build and validate Kustomize directories
+        run: |
+          for dir in \
+            apps/bookinfo \
+            apps/bookinfo/base \
+            apps/bookinfo/overlays/reviews-90-10 \
+            infrastructure/istio \
+            infrastructure/metallb \
+            infrastructure/observability; do
+            echo "=== Building and validating ${dir} ==="
+            kubectl kustomize "${dir}" \
+              | kubeconform -strict -ignore-missing-schemas -summary
+          done
+
+      - name: Validate standalone Argo CD manifests
+        run: |
+          kubeconform -strict -ignore-missing-schemas -summary \
+            infrastructure/argocd/namespace.yaml \
+            infrastructure/argocd/install.yaml \
+            infrastructure/argocd/project.yaml \
+            infrastructure/argocd/apps/*.yaml \
+            infrastructure/argocd/optional/*.yaml
+
+      - name: Check README version matrix consistency
+        run: |
+          ./scripts/check-version-matrix.sh

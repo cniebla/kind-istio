@@ -1,54 +1,38 @@
 #!/usr/bin/env bash
-# Description: Install and initialize ArgoCD with repository credentials
-# Usage: ./init-argocd.sh [--ssh-key <path>] [--token <github-token>] [--skip-credentials] [--with-observability]
+# Description: Install and initialize Argo CD with repository credentials and App of Apps
+# Usage: ./init-argocd.sh [--ssh-key <path>] [--token <github-token>] [--username <user>] [--repo-url <url>] [--skip-credentials] [--with-observability]
 
 set -euo pipefail
 
 readonly ARGOCD_VERSION="v3.5.0"
 readonly ARGOCD_MANIFEST="https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
-readonly REPO_URL="git@github.com:cniebla/kind-istio.git"
-readonly REPO_URL_HTTPS="https://github.com/cniebla/kind-istio.git"
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly PROJECT_DIR="$(dirname "${SCRIPT_DIR}")"
-
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+readonly DEFAULT_REPO_URL_HTTPS="https://github.com/cniebla/kind-istio.git"
+readonly DEFAULT_REPO_URL_SSH="git@github.com:cniebla/kind-istio.git"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(dirname "${SCRIPT_DIR}")"
+readonly SCRIPT_DIR PROJECT_DIR
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
 
 # Arguments
 SSH_KEY_PATH=""
 GITHUB_TOKEN=""
+REPO_USERNAME="x-access-token"
+REPO_URL=""
 SKIP_CREDENTIALS=false
 WITH_OBSERVABILITY=false
-
-log_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
-}
-
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
-}
-
-log_step() {
-    echo -e "${BLUE}[STEP]${NC} $1"
-}
 
 usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --ssh-key <path>         Path to SSH private key for GitHub"
+    echo "  --ssh-key <path>         Path to SSH private key for Git"
     echo "  --token <token>          GitHub Personal Access Token"
+    echo "  --username <user>        Git username for --token auth (default: x-access-token)"
+    echo "  --repo-url <url>         Git repository URL (default: auto-detected from git remote origin)"
     echo "  --skip-credentials       Skip repo credentials (public HTTPS repo)"
     echo "  --with-observability     Apply the optional observability Application"
-    echo "  --help                   Show this help message"
+    echo "  --help, -h               Show this help message"
     echo ""
     echo "If no credentials are provided, the script prompts interactively."
     echo "Non-interactive runs (no TTY) skip credentials unless --ssh-key or --token is set."
@@ -58,11 +42,35 @@ parse_args() {
     while [[ $# -gt 0 ]]; do
         case $1 in
             --ssh-key)
+                if [[ $# -lt 2 || -z "$2" ]]; then
+                    log_error "--ssh-key requires a path argument"
+                    exit 1
+                fi
                 SSH_KEY_PATH="$2"
                 shift 2
                 ;;
             --token)
+                if [[ $# -lt 2 || -z "$2" ]]; then
+                    log_error "--token requires a token argument"
+                    exit 1
+                fi
                 GITHUB_TOKEN="$2"
+                shift 2
+                ;;
+            --username)
+                if [[ $# -lt 2 || -z "$2" ]]; then
+                    log_error "--username requires a value"
+                    exit 1
+                fi
+                REPO_USERNAME="$2"
+                shift 2
+                ;;
+            --repo-url)
+                if [[ $# -lt 2 || -z "$2" ]]; then
+                    log_error "--repo-url requires a URL argument"
+                    exit 1
+                fi
+                REPO_URL="$2"
                 shift 2
                 ;;
             --skip-credentials)
@@ -73,7 +81,7 @@ parse_args() {
                 WITH_OBSERVABILITY=true
                 shift
                 ;;
-            --help)
+            --help|-h)
                 usage
                 exit 0
                 ;;
@@ -86,71 +94,128 @@ parse_args() {
     done
 }
 
+detect_repo_url() {
+    local mode="$1" # ssh or https
+    if [[ -n "${REPO_URL}" ]]; then
+        echo "${REPO_URL}"
+        return 0
+    fi
+
+    local origin=""
+    origin="$(git -C "${PROJECT_DIR}" remote get-url origin 2>/dev/null || true)"
+    if [[ -n "${origin}" ]]; then
+        if [[ "${mode}" == "ssh" ]]; then
+            # Convert https://github.com/owner/repo(.git) to git@github.com:owner/repo.git
+            if [[ "${origin}" =~ ^https://github\.com/([^/]+/[^/]+?)(\.git)?$ ]]; then
+                echo "git@github.com:${BASH_REMATCH[1]}.git"
+                return 0
+            fi
+        else
+            # Convert git@github.com:owner/repo(.git) to https://github.com/owner/repo.git
+            if [[ "${origin}" =~ ^git@github\.com:([^/]+/[^/]+?)(\.git)?$ ]]; then
+                echo "https://github.com/${BASH_REMATCH[1]}.git"
+                return 0
+            fi
+        fi
+        echo "${origin}"
+        return 0
+    fi
+
+    if [[ "${mode}" == "ssh" ]]; then
+        echo "${DEFAULT_REPO_URL_SSH}"
+    else
+        echo "${DEFAULT_REPO_URL_HTTPS}"
+    fi
+}
+
 check_prerequisites() {
     log_step "Checking prerequisites..."
 
-    if ! command -v kubectl &> /dev/null; then
-        log_error "kubectl is not installed"
-        exit 1
-    fi
+    require_kind_context
 
-    if ! kubectl cluster-info &> /dev/null; then
-        log_error "Cannot connect to Kubernetes cluster"
+    if ! kctl cluster-info &> /dev/null; then
+        log_error "Cannot connect to Kubernetes cluster (${KUBE_CONTEXT})"
         log_error "Make sure the cluster is running: ./cluster/start.sh"
         exit 1
     fi
 
-    log_info "Prerequisites met"
+    log_info "Prerequisites met (${KUBE_CONTEXT})"
 }
 
 install_argocd() {
-    log_step "Installing ArgoCD ${ARGOCD_VERSION}..."
+    log_step "Installing Argo CD ${ARGOCD_VERSION}..."
 
     # Create namespace
-    kubectl apply -f "${PROJECT_DIR}/infrastructure/argocd/namespace.yaml"
+    kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/namespace.yaml"
 
-    # Install ArgoCD. Server-side apply is required: the ApplicationSet CRD
+    # Install Argo CD. Server-side apply is required: the ApplicationSet CRD
     # annotations exceed kubectl's last-applied-configuration size limit.
-    log_info "Downloading and applying ArgoCD manifest..."
-    kubectl apply --server-side --force-conflicts -n argocd -f "${ARGOCD_MANIFEST}"
+    log_info "Downloading and applying Argo CD manifest..."
+    kctl apply --server-side --force-conflicts -n argocd -f "${ARGOCD_MANIFEST}"
 
     # Apply install info configmap
-    kubectl apply -f "${PROJECT_DIR}/infrastructure/argocd/install.yaml"
+    kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/install.yaml"
 
-    log_info "ArgoCD installed"
+    # Cap Argo CD resource usage for the 16 GB lean profile and disable unused components
+    log_info "Applying lean-profile resource limits to Argo CD workloads..."
+    kctl -n argocd set resources deployment/argocd-server \
+        --requests=cpu=50m,memory=128Mi --limits=cpu=500m,memory=256Mi
+    kctl -n argocd set resources deployment/argocd-repo-server \
+        --requests=cpu=50m,memory=128Mi --limits=cpu=500m,memory=512Mi
+    kctl -n argocd set resources statefulset/argocd-application-controller \
+        --requests=cpu=100m,memory=256Mi --limits=cpu=500m,memory=512Mi
+    kctl -n argocd set resources deployment/argocd-redis \
+        --requests=cpu=25m,memory=64Mi --limits=cpu=200m,memory=128Mi
+    kctl -n argocd set resources deployment/argocd-applicationset-controller \
+        --requests=cpu=25m,memory=64Mi --limits=cpu=200m,memory=128Mi
+    # Dex SSO and Notifications are unused in this local lab
+    kctl -n argocd scale deployment/argocd-dex-server deployment/argocd-notifications-controller --replicas=0
+
+    log_info "Argo CD installed"
 }
 
 wait_for_argocd() {
-    log_step "Waiting for ArgoCD pods to be ready..."
+    log_step "Waiting for Argo CD workloads to be ready..."
 
-    # Wait for all deployments
-    kubectl wait --for=condition=Available deployment --all -n argocd --timeout=300s
+    # Use rollout status rather than `wait pods --all`, because applying
+    # resource limits right after install.yaml replaces ReplicaSets and old
+    # terminating pods cause `kubectl wait pods --all` to fail with NotFound.
+    local deploy
+    for deploy in argocd-server argocd-repo-server argocd-redis argocd-applicationset-controller; do
+        kctl rollout status "deployment/${deploy}" -n argocd --timeout=300s
+    done
+    kctl rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
 
-    # Wait for all pods to be running
-    kubectl wait --for=condition=Ready pods --all -n argocd --timeout=120s
-
-    log_info "ArgoCD is ready"
+    log_info "Argo CD is ready"
 }
 
 configure_repo_ssh() {
     local key_path="$1"
-    log_step "Configuring repository with SSH key..."
+    local ssh_url
+    ssh_url="$(detect_repo_url ssh)"
+
+    log_step "Configuring repository with SSH key (${ssh_url})..."
 
     if [[ ! -f "${key_path}" ]]; then
         log_error "SSH key not found: ${key_path}"
         exit 1
     fi
 
+    if grep -q 'repoURL: https://' "${PROJECT_DIR}/infrastructure/argocd/apps/root-app.yaml" 2>/dev/null; then
+        log_warn "Argo CD Application manifests still reference an https:// repoURL."
+        log_warn "Argo CD matches credentials by exact repoURL — update manifests to '${ssh_url}' (e.g. ./scripts/configure-fork.sh '${ssh_url}') for SSH auth to take effect."
+    fi
+
     # Create the secret
-    kubectl create secret generic repo-creds \
+    kctl create secret generic repo-creds \
         -n argocd \
         --from-file=sshPrivateKey="${key_path}" \
-        --from-literal=url="${REPO_URL}" \
+        --from-literal=url="${ssh_url}" \
         --from-literal=type=git \
-        --dry-run=client -o yaml | kubectl apply -f -
+        --dry-run=client -o yaml | kctl apply -f -
 
     # Label it as a repository secret
-    kubectl label secret repo-creds -n argocd \
+    kctl label secret repo-creds -n argocd \
         argocd.argoproj.io/secret-type=repository \
         --overwrite
 
@@ -159,19 +224,22 @@ configure_repo_ssh() {
 
 configure_repo_token() {
     local token="$1"
-    log_step "Configuring repository with GitHub token..."
+    local https_url
+    https_url="$(detect_repo_url https)"
+
+    log_step "Configuring repository with GitHub token (${https_url}, user=${REPO_USERNAME})..."
 
     # Create the secret
-    kubectl create secret generic repo-creds \
+    kctl create secret generic repo-creds \
         -n argocd \
-        --from-literal=url="${REPO_URL_HTTPS}" \
-        --from-literal=username=cniebla \
+        --from-literal=url="${https_url}" \
+        --from-literal=username="${REPO_USERNAME}" \
         --from-literal=password="${token}" \
         --from-literal=type=git \
-        --dry-run=client -o yaml | kubectl apply -f -
+        --dry-run=client -o yaml | kctl apply -f -
 
     # Label it as a repository secret
-    kubectl label secret repo-creds -n argocd \
+    kctl label secret repo-creds -n argocd \
         argocd.argoproj.io/secret-type=repository \
         --overwrite
 
@@ -179,30 +247,32 @@ configure_repo_token() {
 }
 
 prompt_credentials() {
+    local detected_url
+    detected_url="$(detect_repo_url https)"
+
     echo ""
-    echo "Repository credentials required for: ${REPO_URL}"
+    echo "Repository credentials for: ${detected_url}"
     echo ""
     echo "Choose authentication method:"
-    echo "  1) SSH key (recommended)"
-    echo "  2) GitHub Personal Access Token"
-    echo "  3) Skip (configure later manually)"
+    echo "  1) SSH key"
+    echo "  2) GitHub Personal Access Token (recommended for private HTTPS forks)"
+    echo "  3) Skip (public HTTPS repository)"
     echo ""
-    read -p "Enter choice [1-3]: " choice
+    read -r -p "Enter choice [1-3]: " choice
 
     case $choice in
         1)
-            read -p "Enter path to SSH private key [~/.ssh/id_ed25519]: " key_path
-            key_path="${key_path:-$HOME/.ssh/id_ed25519}"
+            read -r -p "Enter path to SSH private key [${HOME}/.ssh/id_ed25519]: " key_path
+            key_path="${key_path:-${HOME}/.ssh/id_ed25519}"
             configure_repo_ssh "${key_path}"
             ;;
         2)
-            read -sp "Enter GitHub Personal Access Token: " token
+            read -r -s -p "Enter GitHub Personal Access Token: " token
             echo ""
             configure_repo_token "${token}"
             ;;
         3)
             log_warn "Skipping credential configuration"
-            log_warn "You will need to configure repository access manually before syncing"
             ;;
         *)
             log_error "Invalid choice"
@@ -212,47 +282,45 @@ prompt_credentials() {
 }
 
 apply_root_application() {
-    log_step "Applying root Application (App of Apps)..."
+    log_step "Applying scoped AppProject (kind-istio) and root Application..."
 
-    kubectl apply -f "${PROJECT_DIR}/infrastructure/argocd/apps/root-app.yaml"
+    kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/project.yaml"
+    kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/apps/root-app.yaml"
 
-    log_info "Root application created"
+    log_info "AppProject and root Application created"
 }
 
 show_access_info() {
     echo ""
     echo "========================================"
-    echo "  ArgoCD Installation Complete!"
+    echo "  Argo CD Installation Complete!"
     echo "========================================"
     echo ""
-
-    # Get admin password
-    local password
-    password=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" 2>/dev/null | base64 -d) || password="<not available yet>"
-
     echo "Admin Credentials:"
     echo "  Username: admin"
-    echo "  Password: ${password}"
+    echo "  Password: run ./scripts/get-argocd-password.sh"
     echo ""
-    echo "Access the ArgoCD UI:"
+    echo "Access the Argo CD UI:"
     echo "  1. Run: ./scripts/port-forward.sh"
     echo "  2. Open: https://localhost:8081"
     echo ""
     echo "Or use kubectl port-forward directly:"
-    echo "  kubectl port-forward svc/argocd-server -n argocd 8081:443"
+    echo "  kubectl --context ${KUBE_CONTEXT} port-forward svc/argocd-server -n argocd 8081:443"
     echo ""
-    echo "ArgoCD CLI login:"
-    echo "  argocd login localhost:8081 --username admin --password '${password}' --insecure"
+    echo "Argo CD CLI login (keeps password out of shell history):"
+    # shellcheck disable=SC2016
+    echo '  argocd login localhost:8081 --username admin --password "$(./scripts/get-argocd-password.sh --raw)" --insecure'
     echo ""
 }
 
 main() {
+    parse_args "$@"
+
     echo "========================================"
-    echo "  ArgoCD Initialization"
+    echo "  Argo CD Initialization"
     echo "========================================"
     echo ""
 
-    parse_args "$@"
     check_prerequisites
     install_argocd
     wait_for_argocd
@@ -273,7 +341,7 @@ main() {
 
     if [[ "${WITH_OBSERVABILITY}" == "true" ]]; then
         log_step "Applying optional observability Application..."
-        kubectl apply -f "${PROJECT_DIR}/infrastructure/argocd/optional/observability-app.yaml"
+        kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/optional/observability-app.yaml"
         log_info "Observability Application created (syncs from Git HEAD)"
     else
         log_info "Lean profile: observability not installed (pass --with-observability)"

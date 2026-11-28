@@ -4,20 +4,20 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: loki
-  namespace: istio-system
+  namespace: observability
   labels:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
     app.kubernetes.io/version: "3.6.5"
-automountServiceAccountToken: true
+automountServiceAccountToken: false
 ---
 # Source: loki/templates/config.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: loki
-  namespace: istio-system
+  namespace: observability
   labels:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
@@ -108,7 +108,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: loki-runtime
-  namespace: istio-system
+  namespace: observability
   labels:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
@@ -118,46 +118,12 @@ data:
   runtime-config.yaml: |
     {}
 ---
-# Source: loki/templates/backend/clusterrole.yaml
-kind: ClusterRole
-apiVersion: rbac.authorization.k8s.io/v1
-metadata:
-  labels:
-    helm.sh/chart: loki-6.42.0
-    app.kubernetes.io/name: loki
-    app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
-  name: loki-clusterrole
-rules:
-- apiGroups: [""] # "" indicates the core API group
-  resources: ["configmaps", "secrets"]
-  verbs: ["get", "watch", "list"]
----
-# Source: loki/templates/backend/clusterrolebinding.yaml
-kind: ClusterRoleBinding
-apiVersion: rbac.authorization.k8s.io/v1
-metadata:
-  name: loki-clusterrolebinding
-  labels:
-    helm.sh/chart: loki-6.42.0
-    app.kubernetes.io/name: loki
-    app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
-subjects:
-  - kind: ServiceAccount
-    name: loki
-    namespace: istio-system
-roleRef:
-  kind: ClusterRole
-  name: loki-clusterrole
-  apiGroup: rbac.authorization.k8s.io
----
 # Source: loki/templates/service-memberlist.yaml
 apiVersion: v1
 kind: Service
 metadata:
   name: loki-memberlist
-  namespace: istio-system
+  namespace: observability
   labels:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
@@ -182,7 +148,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: loki-headless
-  namespace: istio-system
+  namespace: observability
   labels:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
@@ -207,7 +173,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: loki
-  namespace: istio-system
+  namespace: observability
   labels:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
@@ -235,7 +201,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: loki
-  namespace: istio-system
+  namespace: observability
   labels:
     helm.sh/chart: loki-6.42.0
     app.kubernetes.io/name: loki
@@ -272,7 +238,7 @@ spec:
         app.kubernetes.io/part-of: memberlist
     spec:
       serviceAccountName: loki
-      automountServiceAccountToken: true
+      automountServiceAccountToken: false
       enableServiceLinks: true
       
       securityContext:
@@ -331,7 +297,8 @@ spec:
       affinity: {}
       volumes:
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 256Mi
         - name: config
           configMap:
             name: loki

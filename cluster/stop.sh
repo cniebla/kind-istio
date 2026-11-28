@@ -4,30 +4,23 @@
 
 set -euo pipefail
 
-readonly CLUSTER_NAME="istio-learning"
 YES=false
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+readonly SCRIPT_DIR PROJECT_DIR
+# shellcheck source=../scripts/lib/common.sh
+source "${PROJECT_DIR}/scripts/lib/common.sh"
+# shellcheck source=../scripts/lib/container-runtime.sh
+source "${PROJECT_DIR}/scripts/lib/container-runtime.sh"
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
-
-log_info() {
-    echo -e "${GREEN}[INFO]${NC} $1"
-}
-
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
+usage() {
+    echo "Usage: $0 [--yes]"
+    echo ""
+    echo "Deletes the Kind cluster '${CLUSTER_NAME}', removes its kubectl context,"
+    echo "and removes the 'kind' container network if no containers remain attached."
 }
 
 cluster_exists() {
-    # shellcheck source=../scripts/lib/container-runtime.sh
-    source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/lib/container-runtime.sh"
     detect_container_runtime || true
     kind_cluster_exists "${CLUSTER_NAME}"
 }
@@ -46,28 +39,22 @@ delete_cluster() {
 }
 
 cleanup_context() {
-    # Remove the kubectl context if it still exists
-    if kubectl config get-contexts "kind-${CLUSTER_NAME}" &> /dev/null; then
-        log_info "Removing kubectl context..."
-        kubectl config delete-context "kind-${CLUSTER_NAME}" 2>/dev/null || true
+    if kind_context_exists; then
+        log_info "Removing kubectl context '${KUBE_CONTEXT}'..."
+        kubectl config delete-context "${KUBE_CONTEXT}" 2>/dev/null || true
     fi
 }
 
 cleanup_kind_network() {
     # Kind sometimes leaves an empty 'kind' network after the last cluster is deleted.
-    local runtime=""
-    if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
-        runtime=podman
-    elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-        runtime=docker
-    else
+    if [[ -z "${CONTAINER_RUNTIME}" ]] && ! detect_container_runtime; then
         return 0
     fi
 
-    if "${runtime}" network inspect kind >/dev/null 2>&1; then
-        if [[ -z "$("${runtime}" network inspect kind --format '{{range .Containers}}{{.Name}}{{end}}' 2>/dev/null)" ]]; then
-            log_info "Removing unused '${runtime}' network 'kind'..."
-            "${runtime}" network rm kind >/dev/null || true
+    if "${CONTAINER_RUNTIME}" network inspect kind >/dev/null 2>&1; then
+        if ! container_network_in_use kind; then
+            log_info "Removing unused '${CONTAINER_RUNTIME}' network 'kind'..."
+            "${CONTAINER_RUNTIME}" network rm kind >/dev/null || true
         fi
     fi
 }
@@ -79,12 +66,13 @@ parse_args() {
                 YES=true
                 shift
                 ;;
-            --help)
-                echo "Usage: $0 [--yes]"
+            --help|-h)
+                usage
                 exit 0
                 ;;
             *)
                 log_error "Unknown option: $1"
+                usage
                 exit 1
                 ;;
         esac
@@ -92,12 +80,12 @@ parse_args() {
 }
 
 main() {
+    parse_args "$@"
+
     echo "========================================"
     echo "  Kind Cluster Cleanup"
     echo "========================================"
     echo ""
-
-    parse_args "$@"
 
     if cluster_exists && [[ "${YES}" != "true" ]]; then
         if [[ ! -t 0 ]]; then
