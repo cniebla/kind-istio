@@ -11,7 +11,7 @@ metadata:
     helm.sh/chart: prometheus-27.37.0
     app.kubernetes.io/part-of: prometheus
   name: prometheus
-  namespace: istio-system
+  namespace: observability
   annotations:
     {}
 ---
@@ -27,7 +27,7 @@ metadata:
     helm.sh/chart: prometheus-27.37.0
     app.kubernetes.io/part-of: prometheus
   name: prometheus
-  namespace: istio-system
+  namespace: observability
 data:
   allow-snippet-annotations: "false"
   alerting_rules.yml: |
@@ -52,14 +52,14 @@ data:
     - bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
       job_name: kubernetes-apiservers
       kubernetes_sd_configs:
-      - role: endpoints
+      - role: endpointslice
       relabel_configs:
       - action: keep
         regex: default;kubernetes;https
         source_labels:
         - __meta_kubernetes_namespace
         - __meta_kubernetes_service_name
-        - __meta_kubernetes_endpoint_port_name
+        - __meta_kubernetes_endpointslice_port_name
       scheme: https
       tls_config:
         ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
@@ -100,7 +100,7 @@ data:
     - honor_labels: true
       job_name: kubernetes-service-endpoints
       kubernetes_sd_configs:
-      - role: endpoints
+      - role: endpointslice
       relabel_configs:
       - action: keep
         regex: true
@@ -147,7 +147,7 @@ data:
     - honor_labels: true
       job_name: kubernetes-service-endpoints-slow
       kubernetes_sd_configs:
-      - role: endpoints
+      - role: endpointslice
       relabel_configs:
       - action: keep
         regex: true
@@ -411,7 +411,7 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: prometheus
-    namespace: istio-system
+    namespace: observability
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -429,7 +429,7 @@ metadata:
     helm.sh/chart: prometheus-27.37.0
     app.kubernetes.io/part-of: prometheus
   name: prometheus
-  namespace: istio-system
+  namespace: observability
 spec:
   ports:
     - name: http
@@ -455,7 +455,7 @@ metadata:
     helm.sh/chart: prometheus-27.37.0
     app.kubernetes.io/part-of: prometheus
   name: prometheus
-  namespace: istio-system
+  namespace: observability
 spec:
   strategy:
     type: Recreate
@@ -571,4 +571,4 @@ spec:
             name: prometheus
         - name: storage-volume
           emptyDir:
-            {}
+            sizeLimit: 1Gi

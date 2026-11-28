@@ -155,6 +155,21 @@ install_argocd() {
     # Apply install info configmap
     kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/install.yaml"
 
+    # Cap Argo CD resource usage for the 16 GB lean profile and disable unused components
+    log_info "Applying lean-profile resource limits to Argo CD workloads..."
+    kctl -n argocd set resources deployment/argocd-server \
+        --requests=cpu=50m,memory=128Mi --limits=cpu=500m,memory=256Mi
+    kctl -n argocd set resources deployment/argocd-repo-server \
+        --requests=cpu=50m,memory=128Mi --limits=cpu=500m,memory=512Mi
+    kctl -n argocd set resources statefulset/argocd-application-controller \
+        --requests=cpu=100m,memory=256Mi --limits=cpu=500m,memory=512Mi
+    kctl -n argocd set resources deployment/argocd-redis \
+        --requests=cpu=25m,memory=64Mi --limits=cpu=200m,memory=128Mi
+    kctl -n argocd set resources deployment/argocd-applicationset-controller \
+        --requests=cpu=25m,memory=64Mi --limits=cpu=200m,memory=128Mi
+    # Dex SSO and Notifications are unused in this local lab
+    kctl -n argocd scale deployment/argocd-dex-server deployment/argocd-notifications-controller --replicas=0
+
     log_info "Argo CD installed"
 }
 
@@ -263,11 +278,12 @@ prompt_credentials() {
 }
 
 apply_root_application() {
-    log_step "Applying root Application (App of Apps)..."
+    log_step "Applying scoped AppProject (kind-istio) and root Application..."
 
+    kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/project.yaml"
     kctl apply -f "${PROJECT_DIR}/infrastructure/argocd/apps/root-app.yaml"
 
-    log_info "Root application created"
+    log_info "AppProject and root Application created"
 }
 
 show_access_info() {

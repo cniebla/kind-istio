@@ -1,0 +1,46 @@
+# Scoped Argo CD AppProject for kind-istio
+# Limits synced repositories, destination namespaces, and cluster-scoped kinds
+# instead of granting the unrestricted 'default' project.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: kind-istio
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: kind-istio-project
+    app.kubernetes.io/part-of: kind-istio
+    app.kubernetes.io/managed-by: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: Kind + Istio + Argo CD learning environment
+  sourceRepos:
+    - https://github.com/cniebla/kind-istio.git
+    - https://metallb.github.io/metallb
+  destinations:
+    - namespace: argocd
+      server: https://kubernetes.default.svc
+    - namespace: bookinfo
+      server: https://kubernetes.default.svc
+    - namespace: istio-system
+      server: https://kubernetes.default.svc
+    - namespace: metallb-system
+      server: https://kubernetes.default.svc
+    - namespace: observability
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
