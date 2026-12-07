@@ -13,13 +13,13 @@ source "${SCRIPT_DIR}/lib/container-runtime.sh"
 # shellcheck source=lib/lab-profile.sh
 source "${SCRIPT_DIR}/lib/lab-profile.sh"
 
-readonly MIN_KIND="0.32.0"
-readonly TARGET_K8S_MINOR="1.36"
-readonly MIN_KUBECTL="1.35.0"      # Kubernetes v1.36 supports ±1 minor skew (1.35..1.37)
-readonly MAX_KUBECTL_MINOR="1.37"
-readonly RECOMMENDED_KUBECTL="1.36.0"
-readonly MIN_ISTIOCTL="1.30.3"
-readonly TARGET_ISTIO_MINOR="1.30"
+readonly MIN_KIND="0.33.0"
+readonly TARGET_K8S_MINOR="1.37"
+readonly MIN_KUBECTL="1.36.0"      # Kubernetes v1.37 supports ±1 minor skew (1.36..1.38)
+readonly MAX_KUBECTL_MINOR="1.38"
+readonly RECOMMENDED_KUBECTL="1.37.0"
+readonly MIN_ISTIOCTL="1.32.1"
+readonly TARGET_ISTIO_MINOR="1.32"
 
 STRICT=false
 FAIL=0
@@ -113,16 +113,17 @@ check_kubectl() {
         return
     fi
 
-    local mm
+    local mm skew_range
     mm="$(major_minor "${ver}")"
+    skew_range="${MIN_KUBECTL%.*}–${MAX_KUBECTL_MINOR}"
     if ! version_ge "${ver}" "${MIN_KUBECTL}"; then
-        log_error "kubectl ${ver} is too old for Kubernetes ${TARGET_K8S_MINOR} (supported skew: 1.35–1.37)"
+        log_error "kubectl ${ver} is too old for Kubernetes ${TARGET_K8S_MINOR} (supported skew: ${skew_range})"
         FAIL=1
     elif ! version_ge "${MAX_KUBECTL_MINOR}.999" "${ver}"; then
-        log_warn "kubectl ${ver} exceeds Kubernetes ${TARGET_K8S_MINOR} ±1 minor skew (supported: 1.35–1.37)"
+        log_warn "kubectl ${ver} exceeds Kubernetes ${TARGET_K8S_MINOR} ±1 minor skew (supported: ${skew_range})"
         DRIFT=1
     elif ! version_ge "${ver}" "${RECOMMENDED_KUBECTL}"; then
-        log_warn "kubectl ${ver} is within K8s ${TARGET_K8S_MINOR} skew (1.35–1.37), but README recommends >= ${RECOMMENDED_KUBECTL}"
+        log_warn "kubectl ${ver} is within K8s ${TARGET_K8S_MINOR} skew (${skew_range}), but README recommends >= ${RECOMMENDED_KUBECTL}"
     else
         log_info "kubectl ${ver} (within K8s ${TARGET_K8S_MINOR} ±1 skew: ${mm})"
     fi

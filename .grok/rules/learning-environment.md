@@ -9,11 +9,11 @@ Pin versions in the root `README.md` version matrix and keep that table
 authoritative. Choose combinations that Istio officially supports — do not jump
 to a newer Kubernetes just because Kind published a node image.
 
-Current rationale (August 2026):
+Current rationale (December 2026):
 
-- Kind `v0.32.0` defaults to Kubernetes `v1.36.1`.
-- Istio `1.30.x` officially supports Kubernetes 1.32–1.36.
-- Argo CD `v3.5.x` is the current stable line.
+- Kind `v0.33.0` defaults to Kubernetes `v1.37.0`.
+- Istio `1.32.x` officially supports Kubernetes 1.33–1.37.
+- Argo CD `v3.6.x` is the current stable line.
 - MetalLB `0.16.x` is the current stable Helm chart used for Kind LoadBalancer IPs.
 
 If Istio's supported Kubernetes range lags Kind's default, stay on the newest

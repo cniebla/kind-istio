@@ -1,6 +1,6 @@
 # Istio Service Mesh
 
-Istio v1.30.3 installation and configuration for Kind cluster.
+Istio v1.32.1 installation and configuration for Kind cluster.
 
 Istio is installed with **`istioctl`**, not Argo CD, so the sidecar injection
 webhook exists before Bookinfo pods are created. Do not wrap
@@ -25,8 +25,8 @@ Ensure istioctl is installed:
 istioctl version
 
 # If not installed:
-curl -L https://istio.io/downloadIstio | ISTIO_VERSION=1.30.3 sh -
-sudo mv istio-1.30.3/bin/istioctl /usr/local/bin/
+curl -L https://istio.io/downloadIstio | ISTIO_VERSION=1.32.1 sh -
+sudo mv istio-1.32.1/bin/istioctl /usr/local/bin/
 ```
 
 ## Installation

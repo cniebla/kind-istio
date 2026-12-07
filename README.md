@@ -8,22 +8,22 @@ Bring-up is `./scripts/bootstrap.sh`. Subdirectory READMEs describe what lives i
 
 | Component | Version |
 |-----------|---------|
-| Kubernetes | v1.36.1 |
-| Kind | v0.32.0 |
-| Istio | 1.30.3 |
-| Argo CD | v3.5.0 |
-| MetalLB | 0.16.1 |
+| Kubernetes | v1.37.0 |
+| Kind | v0.33.0 |
+| Istio | 1.32.1 |
+| Argo CD | v3.6.4 |
+| MetalLB | 0.16.2 |
 
-Observability addons follow the Istio 1.30.3 samples (resource-capped for Kind), except log collection, which uses Grafana Alloy because Promtail reached end of life in March 2026.
+Observability addons follow the Istio 1.32.1 samples (resource-capped for Kind), except log collection, which uses Grafana Alloy because Promtail reached end of life in March 2026.
 
 Confirm CLIs with `./scripts/check-versions.sh`. Put current `kind`, `kubectl`, and `istioctl` first on `PATH` (for example `~/.local/bin`). The gcloud SDK kubectl stub reports `v0.0.0-master` and is not usable.
 
 ## Prerequisites
 
 - [Podman](https://podman.io/) **6+** with a running machine (`podman machine start`), **or** a working Docker engine. Scripts prefer Podman 6+ and fall back to Docker (including older Linux Docker). Compose is not required.
-- [Kind](https://kind.sigs.k8s.io/) v0.32.0+
-- [kubectl](https://kubernetes.io/docs/tasks/tools/) v1.36+
-- [istioctl](https://istio.io/latest/docs/setup/getting-started/#download) v1.30.3
+- [Kind](https://kind.sigs.k8s.io/) v0.33.0+
+- [kubectl](https://kubernetes.io/docs/tasks/tools/) v1.37+
+- [istioctl](https://istio.io/latest/docs/setup/getting-started/#download) v1.32.1
 
 ## Profiles
 

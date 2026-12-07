@@ -120,7 +120,7 @@ Kiali ← Prometheus + Grafana + Jaeger in this namespace
 
 ## Modifications from Upstream
 
-These manifests are based on Istio 1.30.3 samples/addons with:
+These manifests are based on Istio 1.32.1 samples/addons with:
 
 1. **Resource limits added** - Prevents unbounded memory consumption and caps `emptyDir` storage (`1Gi` Prometheus, `512Mi` Jaeger, `256Mi` Loki `/tmp`)
 2. **Reduced retention** - 1 day for Prometheus, 24h for Loki; Jaeger uses `emptyDir`
@@ -137,7 +137,7 @@ These manifests are based on Istio 1.30.3 samples/addons with:
 When bumping Istio in the root `README.md`, refresh the vendored addons cleanly:
 
 ```bash
-ISTIO_VER="1.30.3"
+ISTIO_VER="1.32.1"
 BASE="https://raw.githubusercontent.com/istio/istio/${ISTIO_VER}/samples/addons"
 for addon in prometheus grafana kiali jaeger loki; do
   curl -fsSL "${BASE}/${addon}.yaml" -o "infrastructure/observability/${addon}.yaml"

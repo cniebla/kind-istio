@@ -1,6 +1,6 @@
 # ArgoCD GitOps Controller
 
-Argo CD v3.5.0 installation and configuration for GitOps-based deployments.
+Argo CD v3.6.4 installation and configuration for GitOps-based deployments.
 
 ## Files
 
@@ -37,7 +37,7 @@ Bring-up is `./scripts/bootstrap.sh`. To install Argo CD alone:
 The `init-argocd.sh` script (pinned to `--context kind-istio-learning`):
 
 1. Creates the `argocd` namespace
-2. Installs Argo CD v3.5.0 (server-side apply)
+2. Installs Argo CD v3.6.4 (server-side apply)
 3. Applies lean-profile CPU/memory limits to Argo CD workloads and scales unused `argocd-dex-server` / `argocd-notifications-controller` to `0`
 4. Waits for all pods to be ready
 5. Skips repo credentials on the public HTTPS repo (`--skip-credentials`)
@@ -52,7 +52,7 @@ kubectl apply -f infrastructure/argocd/namespace.yaml
 
 # Install ArgoCD (server-side apply: ApplicationSet CRD exceeds kubectl annotation size)
 kubectl apply --server-side --force-conflicts -n argocd \
-  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml
 
 # Wait for pods
 kubectl wait --for=condition=Ready pods --all -n argocd --timeout=300s
@@ -194,7 +194,7 @@ kubectl -n argocd get secret argocd-initial-admin-secret \
 brew install argocd
 
 # Install CLI on Linux (amd64)
-curl -sSL -o argocd https://github.com/argoproj/argo-cd/releases/download/v3.5.0/argocd-linux-amd64
+curl -sSL -o argocd https://github.com/argoproj/argo-cd/releases/download/v3.6.4/argocd-linux-amd64
 chmod +x argocd && sudo mv argocd /usr/local/bin/
 
 # Login (with port-forward running; keeps password out of shell history)
@@ -290,7 +290,7 @@ kubectl logs -n argocd <pod-name>
 kubectl delete applications --all -n argocd
 
 # Delete ArgoCD
-kubectl delete -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/install.yaml
+kubectl delete -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml
 
 # Delete namespace
 kubectl delete namespace argocd

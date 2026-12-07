@@ -32,7 +32,7 @@ check_prerequisites() {
     if ! command -v kind &> /dev/null; then
         log_error "kind is not installed. Please install it first."
         echo "  macOS (Homebrew):  brew install kind"
-        echo "  Linux (amd64):     curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.32.0/kind-linux-amd64 && chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind"
+        echo "  Linux (amd64):     curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 && chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind"
         exit 1
     fi
 

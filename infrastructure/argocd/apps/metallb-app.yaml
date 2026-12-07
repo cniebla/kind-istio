@@ -20,7 +20,7 @@ spec:
   source:
     chart: metallb
     repoURL: https://metallb.github.io/metallb
-    targetRevision: 0.16.1
+    targetRevision: 0.16.2
     helm:
       values: |
         # L2 ARP only. Chart 0.16 defaults to FRR-K8s (BGP), which pulls extra

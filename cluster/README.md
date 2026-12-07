@@ -10,7 +10,7 @@ directly only when you want Kind without the rest of the stack.
 
 | File | Description |
 |------|-------------|
-| `kind-config.yaml` | Kind cluster (1 control-plane; Kubernetes v1.36.1) |
+| `kind-config.yaml` | Kind cluster (1 control-plane; Kubernetes v1.37.0) |
 | `start.sh` | Create the cluster (`--yes` to recreate without a prompt) |
 | `stop.sh` | Delete the cluster (`--yes` to skip the prompt) |
 | `status.sh` | Show cluster status and node info |
@@ -18,7 +18,7 @@ directly only when you want Kind without the rest of the stack.
 ## Cluster Specifications
 
 - **Name**: `istio-learning`
-- **Kubernetes Version**: v1.36.1
+- **Kubernetes Version**: v1.37.0
 - **Nodes**: 1 control-plane (a worker is optional and not part of bootstrap)
 - **Port mappings**: host `30000`/`8888` → NodePort 30000 (HTTP); host `30001`/`8443` → NodePort 30001 (HTTPS)
 

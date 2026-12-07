@@ -99,7 +99,7 @@ container_network_in_use() {
     [[ -n "${attached}" ]]
 }
 
-# kind 0.32 + podman 6: `kind get clusters` breaks (Labels is a slice, not a map).
+# kind 0.33 + podman 6: `kind get clusters` breaks (Labels is a slice, not a map).
 # `kind get nodes --name` still works.
 kind_cluster_exists() {
     local name="${1:?cluster name required}"

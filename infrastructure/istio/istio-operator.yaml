@@ -1,6 +1,6 @@
 # Istio Operator configuration for Kind learning environment
 # Profile: demo (includes all components with high observability)
-# Version: 1.30.3
+# Version: 1.32.1
 apiVersion: install.istio.io/v1alpha1
 kind: IstioOperator
 metadata:
@@ -10,7 +10,7 @@ spec:
   # Demo profile: full-featured for learning
   profile: demo
   # Pin control plane / proxy image tag to the README version matrix
-  tag: 1.30.3
+  tag: 1.32.1
 
   # Global mesh configuration
   meshConfig:

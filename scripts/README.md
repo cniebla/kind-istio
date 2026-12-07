@@ -33,7 +33,7 @@ Runs version check, Kind, `istioctl` install, Argo CD, MetalLB pool, Bookinfo wa
 
 ## init-argocd.sh
 
-Installs Argo CD v3.5.0 with lean-profile resource caps, applies `infrastructure/argocd/project.yaml`, and applies the root Application. The public HTTPS repo needs no credentials; private forks can pass `--ssh-key` or `--token` (username defaults to `x-access-token`).
+Installs Argo CD v3.6.4 with lean-profile resource caps, applies `infrastructure/argocd/project.yaml`, and applies the root Application. The public HTTPS repo needs no credentials; private forks can pass `--ssh-key` or `--token` (username defaults to `x-access-token`).
 
 ```bash
 # Public HTTPS repo (no credentials)

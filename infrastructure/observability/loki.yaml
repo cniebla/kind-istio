@@ -6,10 +6,10 @@ metadata:
   name: loki
   namespace: observability
   labels:
-    helm.sh/chart: loki-6.42.0
+    helm.sh/chart: loki-7.2.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
+    app.kubernetes.io/version: "3.6.11"
 automountServiceAccountToken: false
 ---
 # Source: loki/templates/config.yaml
@@ -19,10 +19,10 @@ metadata:
   name: loki
   namespace: observability
   labels:
-    helm.sh/chart: loki-6.42.0
+    helm.sh/chart: loki-7.2.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
+    app.kubernetes.io/version: "3.6.11"
 data:
   config.yaml: |
     
@@ -110,10 +110,10 @@ metadata:
   name: loki-runtime
   namespace: observability
   labels:
-    helm.sh/chart: loki-6.42.0
+    helm.sh/chart: loki-7.2.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
+    app.kubernetes.io/version: "3.6.11"
 data:
   runtime-config.yaml: |
     {}
@@ -125,10 +125,10 @@ metadata:
   name: loki-memberlist
   namespace: observability
   labels:
-    helm.sh/chart: loki-6.42.0
+    helm.sh/chart: loki-7.2.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
+    app.kubernetes.io/version: "3.6.11"
   annotations:
 spec:
   type: ClusterIP
@@ -150,10 +150,10 @@ metadata:
   name: loki-headless
   namespace: observability
   labels:
-    helm.sh/chart: loki-6.42.0
+    helm.sh/chart: loki-7.2.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
+    app.kubernetes.io/version: "3.6.11"
     variant: headless
     prometheus.io/service-monitor: "false"
   annotations:
@@ -175,10 +175,10 @@ metadata:
   name: loki
   namespace: observability
   labels:
-    helm.sh/chart: loki-6.42.0
+    helm.sh/chart: loki-7.2.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
+    app.kubernetes.io/version: "3.6.11"
   annotations:
 spec:
   type: ClusterIP
@@ -203,10 +203,10 @@ metadata:
   name: loki
   namespace: observability
   labels:
-    helm.sh/chart: loki-6.42.0
+    helm.sh/chart: loki-7.2.0
     app.kubernetes.io/name: loki
     app.kubernetes.io/instance: loki
-    app.kubernetes.io/version: "3.6.5"
+    app.kubernetes.io/version: "3.6.11"
     app.kubernetes.io/component: single-binary
     app.kubernetes.io/part-of: memberlist
 spec:
@@ -249,7 +249,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: loki
-          image: docker.io/grafana/loki:3.6.5
+          image: docker.io/grafana/loki:3.6.11
           imagePullPolicy: IfNotPresent
           args:
             - -config.file=/etc/loki/config/config.yaml
