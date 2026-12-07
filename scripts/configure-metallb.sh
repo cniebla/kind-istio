@@ -147,7 +147,9 @@ apply_pool_config() {
 
     log_info "Applying IP address pool: ${ip_range}"
 
-    kctl apply -f - <<EOF
+    # Server-side apply avoids a client-side GET-then-POST AlreadyExists race
+    # when Argo CD's metallb-config app creates kind-pool concurrently.
+    kctl apply --server-side --force-conflicts -f - <<EOF
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
